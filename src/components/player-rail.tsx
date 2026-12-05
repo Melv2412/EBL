@@ -112,7 +112,16 @@ export function PlayerRail({
                   </span>
                 )}
               </div>
-              <figcaption className="mt-1.5 rounded-md px-2.5 py-2" style={{ background: promo.color_primary }}>
+              <figcaption className="relative mt-1.5 overflow-hidden rounded-md px-2.5 py-2" style={{ background: promo.color_primary }}>
+                {promo.logo_url && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={promo.logo_url}
+                    alt=""
+                    aria-hidden
+                    className="absolute -right-3 -top-3 h-14 w-14 rounded-full object-cover opacity-[0.16] grayscale"
+                  />
+                )}
                 <p className="ebl-name line-clamp-2 font-display text-base font-bold uppercase leading-tight text-white">{pl.full_name}</p>
                 <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: readableAccent(promo.color_secondary) }}>
                   {pl.position ?? "Joueur"}
