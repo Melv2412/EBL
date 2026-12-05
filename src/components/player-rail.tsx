@@ -10,6 +10,10 @@ import { readableAccent } from "@/lib/league";
  * Effectif sur une seule ligne : on glisse au doigt, ou avec les flèches sur ordinateur.
  * Les cartes s'inclinent à mesure qu'elles s'approchent du bord de l'écran.
  */
+
+/** Au-delà, les distinctions restantes se résument en « +N » : la hauteur des cartes ne change pas. */
+const MAX_BADGES = 3;
+
 export function PlayerRail({
   players,
   promo,
@@ -77,7 +81,7 @@ export function PlayerRail({
             className="w-44 shrink-0 snap-center transition-[transform,opacity] duration-150 ease-out will-change-transform sm:w-52"
           >
             <figure
-              className="overflow-hidden rounded-xl border-2 bg-night p-1.5 shadow-lg"
+              className="flex h-full flex-col overflow-hidden rounded-xl border-2 bg-night p-1.5 shadow-lg"
               style={{ borderColor: readableAccent(promo.color_secondary) }}
             >
               <div className="relative overflow-hidden rounded-lg">
@@ -112,7 +116,7 @@ export function PlayerRail({
                   </span>
                 )}
               </div>
-              <figcaption className="relative mt-1.5 overflow-hidden rounded-md px-2.5 py-2" style={{ background: promo.color_primary }}>
+              <figcaption className="relative mt-1.5 flex flex-1 flex-col overflow-hidden rounded-md px-2.5 py-2" style={{ background: promo.color_primary }}>
                 {promo.logo_url && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -128,12 +132,21 @@ export function PlayerRail({
                   {pl.is_captain ? " · Capitaine" : ""}
                 </p>
                 {badges[pl.id]?.length ? (
-                  <p className="mt-1 flex flex-wrap gap-1" aria-label="Distinctions">
-                    {badges[pl.id].map((t, i) => (
+                  <p
+                    className="mt-auto flex items-center gap-1 pt-1"
+                    aria-label="Distinctions"
+                    title={badges[pl.id].length > MAX_BADGES ? `Toutes les distinctions : ${badges[pl.id].length}` : undefined}
+                  >
+                    {badges[pl.id].slice(0, MAX_BADGES).map((t, i) => (
                       <span key={`${t}-${i}`} className="rounded-full bg-white/90 p-0.5">
                         <AwardIcon type={t} size={14} />
                       </span>
                     ))}
+                    {badges[pl.id].length > MAX_BADGES && (
+                      <span className="rounded-full bg-white/90 px-1.5 text-[10px] font-bold leading-[18px] text-night">
+                        +{badges[pl.id].length - MAX_BADGES}
+                      </span>
+                    )}
                   </p>
                 ) : null}
               </figcaption>
