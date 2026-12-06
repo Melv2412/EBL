@@ -1,6 +1,7 @@
 import { promoCode, promoName, seasonLabel, type League } from "@/lib/league";
 import type { LeagueData } from "@/lib/types";
 import { AWARDS } from "@/lib/awards";
+import { CRITERION_LABEL, type Criterion } from "@/lib/hall-of-fame";
 
 export type AuditEntry = {
   id: number;
@@ -54,6 +55,7 @@ const FIELD: Record<string, Record<string, string>> = {
     summary: "résumé",
   },
   awards: { type: "distinction", player_id: "joueur", points: "points", games: "matchs" },
+  hall_of_fame: { induction_year: "année", criterion: "critère", citation: "phrase d'hommage", player_id: "joueur", promo: "promo" },
   homepage_settings: { mode: "mode d'affichage", slide_order: "ordre des photos", slides: "photos du diaporama" },
 };
 
@@ -65,6 +67,7 @@ export const CATEGORIES = {
   joueurs: { label: "Joueurs", tables: ["players"] },
   distinctions: { label: "Distinctions", tables: ["awards"] },
   allstar: { label: "All-Star", tables: ["allebl_candidates", "allebl_captain_links"] },
+  hallOfFame: { label: "Hall of Fame", tables: ["hall_of_fame"] },
   accueil: { label: "Accueil", tables: ["homepage_settings"] },
 } as const;
 export type Category = keyof typeof CATEGORIES;
@@ -101,6 +104,7 @@ export function describer(league: League, data: LeagueData) {
     if (field === "round") return ROUND[String(v)] ?? String(v);
     if (field === "status") return STATUS[String(v)] ?? String(v);
     if (field === "type" && table === "awards") return AWARD[String(v)] ?? String(v);
+    if (field === "criterion") return CRITERION_LABEL[String(v) as Criterion] ?? String(v);
     if (field.endsWith("_url")) return "image";
     if (field === "mode" && table === "homepage_settings") return HOME_MODE[String(v)] ?? String(v);
     if (Array.isArray(v)) return `${v.length} élément${v.length > 1 ? "s" : ""}`;
@@ -134,6 +138,8 @@ export function describer(league: League, data: LeagueData) {
         return `la candidature All-Star de ${player(r.player_id)} (${r.side === "int" ? "intérieur" : "extérieur"}, ${seasonLabel(Number(r.edition_year))})`;
       case "allebl_captain_links":
         return `le lien de vote capitaine de ${promo(r.promo)} (${seasonLabel(Number(r.edition_year))})`;
+      case "hall_of_fame":
+        return `l'entrée au Hall of Fame (${CRITERION_LABEL[String(r.criterion) as Criterion] ?? r.criterion}) de ${r.player_id ? player(r.player_id) : promo(r.promo)}`;
       case "homepage_settings":
         return "les réglages de l'accueil";
       default:

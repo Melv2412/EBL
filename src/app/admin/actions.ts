@@ -8,6 +8,7 @@ import { buildLeague } from "@/lib/league";
 import { isHomeMode, type HomeSettings } from "@/lib/home-settings";
 import { HOME_SLIDES, orderedHomeSlides } from "@/lib/home-slides";
 import { randomUUID } from "node:crypto";
+import { CRITERION_LABEL, isPlayerCriterion, isPromoCriterion } from "@/lib/hall-of-fame";
 import { FORFEIT_SCORE, MATCH_STATS, MAX_MATCH_STATS, type MatchStat, type MatchStatKey } from "@/lib/types";
 
 export type FormState = { ok?: string; error?: string } | null;
@@ -713,5 +714,47 @@ export async function resetVotes(fd: FormData) {
   check(await db.from("allebl_votes").delete().eq("edition_year", year));
   check(await db.from("allebl_captain_votes").delete().eq("edition_year", year));
   check(await db.from("allebl_captain_links").update({ used_at: null }).eq("edition_year", year));
+  publish();
+}
+
+// ---------- Hall of Fame ----------
+
+/** Intronise un joueur (critère joueur) ou une promo (critère promo). */
+export async function induct(_: FormState, fd: FormData) {
+  return run(async () => {
+    const db = await adminDb();
+    const criterion = text(fd, "criterion") ?? "";
+    const year = int(fd, "induction_year");
+    if (!year || year < 2019) throw new Error("Année d'intronisation invalide.");
+    const citation = text(fd, "citation");
+    if (citation && citation.length > 280) throw new Error("Phrase d'hommage trop longue (280 caractères max).");
+
+    let row: { player_id: number | null; promo: number | null };
+    if (isPlayerCriterion(criterion)) {
+      const player_id = int(fd, "player_id");
+      if (!player_id) throw new Error("Choisis le joueur.");
+      row = { player_id, promo: null };
+    } else if (isPromoCriterion(criterion)) {
+      const promo = int(fd, "promo");
+      if (!promo) throw new Error("Choisis la promo.");
+      row = { player_id: null, promo };
+    } else {
+      throw new Error("Critère inconnu.");
+    }
+
+    let q = db.from("hall_of_fame").select("id", { count: "exact", head: true }).eq("criterion", criterion);
+    q = row.player_id ? q.eq("player_id", row.player_id) : q.eq("promo", row.promo!);
+    const { count, error } = await q;
+    if (error) throw new Error(error.message);
+    if ((count ?? 0) > 0) throw new Error("Déjà intronisé pour ce critère.");
+
+    check(await db.from("hall_of_fame").insert({ ...row, criterion, induction_year: year, citation }));
+    return `Intronisation enregistrée (${CRITERION_LABEL[criterion]}).`;
+  });
+}
+
+export async function deleteHallEntry(fd: FormData) {
+  const db = await adminDb();
+  check(await db.from("hall_of_fame").delete().eq("id", int(fd, "id")));
   publish();
 }

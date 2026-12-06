@@ -30,6 +30,12 @@ const NAV: Item[] = [
     icon: svg("M16 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 20v-2a4 4 0 0 0-3-3.9M16 2.1a4 4 0 0 1 0 7.8"),
   },
   {
+    href: "/admin/hall-of-fame",
+    label: "Hall of Fame",
+    short: "Légendes",
+    icon: svg("M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"),
+  },
+  {
     href: "/admin/historique",
     label: "Historique",
     short: "Historique",

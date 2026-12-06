@@ -3,6 +3,7 @@ import { Inter, Oswald } from "next/font/google";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { allEblNav } from "@/lib/allebl";
+import { getHallOfFame } from "@/lib/hall-of-fame";
 import { RevealObserver } from "@/components/motion";
 import "./globals.css";
 
@@ -31,7 +32,7 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const allEbl = await allEblNav();
+  const [allEbl, hall] = await Promise.all([allEblNav(), getHallOfFame()]);
   return (
     <html lang="fr" suppressHydrationWarning>
       <head>
@@ -46,7 +47,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         >
           Aller au contenu
         </a>
-        <SiteHeader allEbl={allEbl} />
+        <SiteHeader allEbl={allEbl} hallOfFame={hall.entries.length > 0} />
         <main id="contenu" className="min-h-[70vh]">
           {children}
         </main>

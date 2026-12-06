@@ -21,8 +21,15 @@ const NAV: NavItem[] = [
 
 export type AllEblLink = { href: string; live: boolean } | null;
 
-export function SiteHeader({ allEbl }: { allEbl: AllEblLink }) {
-  const items = NAV.map((item) => item.href === "/vote" ? { ...item, live: allEbl?.live } : item);
+const HALL_OF_FAME: NavItem = { href: "/hall-of-fame", label: "Hall of Fame" };
+
+/** `hallOfFame` : le lien n'apparaît qu'à partir de la première intronisation. */
+export function SiteHeader({ allEbl, hallOfFame = false }: { allEbl: AllEblLink; hallOfFame?: boolean }) {
+  const items = NAV.flatMap((item) => {
+    if (item.href === "/vote") return [{ ...item, live: allEbl?.live }];
+    if (item.href === "/a-propos" && hallOfFame) return [HALL_OF_FAME, item];
+    return [item];
+  });
   const pathname = usePathname();
   const isActive = (item: NavItem) =>
     (item.exact && pathname === item.href) ||
