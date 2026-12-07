@@ -21,8 +21,11 @@ import {
 } from "../../../actions";
 import { ActionForm, DeleteButton, inputCls, labelCls } from "../../../form";
 import { MATCH_STATS, MAX_MATCH_STATS, type Game, type MatchStatKey, type Player, type Series } from "@/lib/types";
+import { EditionTabs, type TabDef } from "./edition-tabs";
 
 type Props = { params: Promise<{ year: string }> };
+
+const STATUS = { a_completer: "À compléter", en_cours: "En cours", terminee: "Terminée", annulee: "Annulée" } as const;
 
 export default async function AdminEdition({ params }: Props) {
   const year = Number((await params).year);
@@ -42,26 +45,65 @@ export default async function AdminEdition({ params }: Props) {
   const standings = league.standings(e);
   // Les matchs à jouer d'abord.
   const poule = [...e.poule].sort((a, b) => Number(a.winner !== null) - Number(b.winner !== null) || a.id - b.id);
-  const pouleDone = e.poule.length > 0 && e.poule.every((s) => s.winner !== null);
+  const pouleCount = e.poule.filter((s) => s.winner !== null).length;
+  const pouleDone = e.poule.length > 0 && pouleCount === e.poule.length;
   const semisDone = e.semis.length === 2 && e.semis.every((s) => s.winner !== null);
   const pairs = (registered.size * (registered.size - 1)) / 2;
+  const pending = [...e.poule, ...e.semis, ...(e.final ? [e.final] : [])].filter((s) => s.winner === null).length;
 
-  return (
-    <div className="space-y-8">
-      {year >= ALLEBL_FIRST_YEAR && (
-        <Link
-          href={`/admin/editions/${year}/all-ebl`}
-          className="block rounded-2xl border-2 border-gold bg-gold/10 p-4 font-semibold hover:bg-gold/20"
-        >
-          ⭐ All-Star EBL Team {e.label} : candidats, vote, liens des capitaines →
-        </Link>
+  // Prochaine étape affichée dans le Résumé.
+  const next: [string, string] =
+    e.status === "annulee"
+      ? ["Édition annulée.", "reglages"]
+      : e.teams.length < 2
+        ? ["Inscris au moins deux équipes dans l'onglet Équipes.", "equipes"]
+        : e.poule.length === 0
+          ? ["Génère les matchs de poule dans l'onglet Équipes.", "equipes"]
+          : !pouleDone
+            ? [`Saisis les ${e.poule.length - pouleCount} matchs de poule restants.`, "matchs"]
+            : e.semis.length === 0
+              ? ["Crée les demi-finales dans l'onglet Matchs.", "matchs"]
+              : !semisDone
+                ? ["Saisis les résultats des demi-finales.", "matchs"]
+                : !e.final
+                  ? ["Crée la finale dans l'onglet Matchs.", "matchs"]
+                  : !e.final.winner
+                    ? ["Saisis le résultat de la finale.", "matchs"]
+                    : ["Édition terminée. Vérifie les distinctions.", "distinctions"];
+
+  const resumeContent = (
+    <div className="space-y-4">
+      <Card title="En bref">
+        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <Stat label="Statut" value={STATUS[e.status]} />
+          <Stat label="Équipes" value={String(registered.size)} />
+          <Stat label="Poule" value={`${pouleCount}/${e.poule.length}`} />
+          <Stat label="Champion" value={e.champion ? promoName(e.champion) : "—"} />
+        </dl>
+      </Card>
+      <Card title="Prochaine étape">
+        <p className="text-sm">
+          {next[0]}{" "}
+          <a href={`#${next[1]}`} className="font-semibold text-teal">
+            Ouvrir →
+          </a>
+        </p>
+      </Card>
+      {e.summary && (
+        <Card title="Résumé public">
+          <p className="whitespace-pre-line text-sm text-ink-soft">{e.summary}</p>
+        </Card>
       )}
-      <div className="flex items-center justify-between">
-        <h1 className="font-display text-3xl font-bold uppercase">Édition {e.label}</h1>
-        <Link href={`/editions/${e.label}`} className="text-sm text-teal" target="_blank">
-          Voir sur le site ↗
-        </Link>
-      </div>
+    </div>
+  );
+
+  const matchsContent = (
+    <div className="space-y-8">
+      {!e.final && e.semis.length === 0 && e.poule.length === 0 && (
+        <p className="text-sm text-ink-soft">
+          Aucun match pour l&apos;instant. Inscris les équipes et génère les matchs de poule dans l&apos;onglet Équipes.
+        </p>
+      )}
 
       {e.final && (
         <Card id="finale" title={e.final.winner ? "Finale (terminée)" : "Finale · match sec"}>
@@ -94,37 +136,8 @@ export default async function AdminEdition({ params }: Props) {
         </Card>
       )}
 
-      <Card id="equipes" title="Équipes inscrites">
-        <ActionForm action={saveTeams} submit="Enregistrer les équipes">
-          <input type="hidden" name="edition_year" value={year} />
-          <div className="grid gap-2 sm:grid-cols-2">
-            {eligible.map((p) => (
-              <label
-                key={p.number}
-                className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm has-[:checked]:border-teal has-[:checked]:bg-teal-soft"
-              >
-                <input type="checkbox" name="promo" value={p.number} defaultChecked={registered.has(p.number)} />
-                <span className="font-medium">{promoCode(p)}</span> {p.name ?? ""}
-                <span className="ml-auto text-xs text-ink-soft">{levelOf(p, year)}</span>
-              </label>
-            ))}
-          </div>
-        </ActionForm>
-        {registered.size >= 2 && (
-          <div className="mt-4 border-t border-line pt-4">
-            <ActionForm action={generatePoule} submit="Générer les matchs de poule">
-              <input type="hidden" name="edition_year" value={year} />
-              <p className="text-sm text-ink-soft">
-                Chaque équipe inscrite contre chacune des autres : {pairs} matchs au total. Seuls les matchs manquants
-                sont créés.
-              </p>
-            </ActionForm>
-          </div>
-        )}
-      </Card>
-
       {e.poule.length > 0 && (
-        <Card id="poule" title={`Poule · ${e.poule.filter((s) => s.winner !== null).length}/${e.poule.length} matchs joués`}>
+        <Card id="poule" title={`Poule · ${pouleCount}/${e.poule.length} matchs joués`}>
           <StandingsTable edition={e} league={league} compact />
           <ul className="mt-4 space-y-2">
             {poule.map((s) => (
@@ -173,6 +186,45 @@ export default async function AdminEdition({ params }: Props) {
         </Card>
       )}
 
+      <details className="rounded-2xl border border-dashed border-line p-5">
+        <summary className="cursor-pointer font-semibold text-teal">+ Ajouter un match à la main (archives, cas particulier)</summary>
+        <div className="mt-4">
+          <SeriesForm year={year} league={league} options={promoOptions} />
+        </div>
+      </details>
+    </div>
+  );
+
+  const equipesContent = (
+    <div className="space-y-8">
+      <Card title="Équipes inscrites">
+        <ActionForm action={saveTeams} submit="Enregistrer les équipes">
+          <input type="hidden" name="edition_year" value={year} />
+          <div className="grid gap-2 sm:grid-cols-2">
+            {eligible.map((p) => (
+              <label
+                key={p.number}
+                className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm has-[:checked]:border-teal has-[:checked]:bg-teal-soft"
+              >
+                <input type="checkbox" name="promo" value={p.number} defaultChecked={registered.has(p.number)} />
+                <span className="font-medium">{promoCode(p)}</span> {p.name ?? ""}
+                <span className="ml-auto text-xs text-ink-soft">{levelOf(p, year)}</span>
+              </label>
+            ))}
+          </div>
+        </ActionForm>
+        {registered.size >= 2 && (
+          <div className="mt-4 border-t border-line pt-4">
+            <ActionForm action={generatePoule} submit="Générer les matchs de poule">
+              <input type="hidden" name="edition_year" value={year} />
+              <p className="text-sm text-ink-soft">
+                Chaque équipe inscrite contre chacune des autres : {pairs} matchs au total. Seuls les matchs manquants sont créés.
+              </p>
+            </ActionForm>
+          </div>
+        )}
+      </Card>
+
       <Card title="Demi-finalistes (archives)">
         <p className="mb-3 text-sm text-ink-soft">
           Pour une édition passée dont on sait qui a perdu en demi-finale, sans connaître l&apos;adversaire ni le score.
@@ -193,95 +245,100 @@ export default async function AdminEdition({ params }: Props) {
           </div>
         </ActionForm>
       </Card>
+    </div>
+  );
 
-      <details className="rounded-2xl border border-dashed border-line p-5">
-        <summary className="cursor-pointer font-semibold text-teal">+ Ajouter un match à la main (archives, cas particulier)</summary>
-        <div className="mt-4">
-          <SeriesForm year={year} league={league} options={promoOptions} />
+  const distinctionsContent = (
+    <Card title="Distinctions">
+      {e.awards.length > 0 && (
+        <ul className="mb-4 divide-y divide-line">
+          {e.awards.map((a) => (
+            <li key={a.id} className="py-2 text-sm">
+              <details>
+                <summary className="flex cursor-pointer items-center justify-between gap-3">
+                  <span>
+                    <strong>{AWARDS[a.type].label}</strong> : {a.player.full_name} (
+                    {promoCode(a.promo)})
+                  </span>
+                  <span className="text-xs text-teal">Modifier</span>
+                </summary>
+                <div className="mt-3 space-y-3 rounded-lg bg-surface-2 p-3">
+                  <ActionForm action={updateAward}>
+                    <input type="hidden" name="id" value={a.id} />
+                    <input type="hidden" name="edition_year" value={year} />
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className={labelCls}>
+                        <span>Distinction</span>
+                        <select name="type" defaultValue={a.type} className={inputCls}>
+                          <AwardOptions />
+                        </select>
+                      </label>
+                      <label className={labelCls}>
+                        <span>Joueur</span>
+                        <select name="player_id" defaultValue={a.player_id} className={inputCls}>
+                          {players.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              IT{p.promo} · {p.full_name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <ScorerFields points={a.points} games={a.games} />
+                  </ActionForm>
+                  <DeleteButton action={deleteAward} fields={{ id: a.id }} label="Retirer cette distinction" confirmText="Retirer cette distinction ?" />
+                </div>
+              </details>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ActionForm action={addAward} submit="Ajouter">
+        <input type="hidden" name="edition_year" value={year} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className={labelCls}>
+            <span>Distinction</span>
+            <select name="type" required defaultValue="" className={inputCls}>
+              <option value="" disabled>
+                Choisir…
+              </option>
+              <AwardOptions />
+            </select>
+          </label>
+          <label className={labelCls}>
+            <span>Joueur</span>
+            <select name="player_id" required className={inputCls} defaultValue="">
+              <option value="" disabled>
+                Choisir…
+              </option>
+              {players.map((p) => (
+                <option key={p.id} value={p.id}>
+                  IT{p.promo} · {p.full_name}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
-      </details>
+        <ScorerFields />
+        <p className="text-xs text-ink-soft">
+          Joueur absent de la liste ? Ajoute-le d&apos;abord dans{" "}
+          <Link href="/admin/promos" className="text-teal">
+            Promos et joueurs
+          </Link>
+          .
+        </p>
+      </ActionForm>
+    </Card>
+  );
 
-      <Card id="distinctions" title="Distinctions">
-        {e.awards.length > 0 && (
-          <ul className="mb-4 divide-y divide-line">
-            {e.awards.map((a) => (
-              <li key={a.id} className="py-2 text-sm">
-                <details>
-                  <summary className="flex cursor-pointer items-center justify-between gap-3">
-                    <span>
-                      <strong>{AWARDS[a.type].label}</strong> : {a.player.full_name} (
-                      {promoCode(a.promo)})
-                    </span>
-                    <span className="text-xs text-teal">Modifier</span>
-                  </summary>
-                  <div className="mt-3 space-y-3 rounded-lg bg-surface-2 p-3">
-                    <ActionForm action={updateAward}>
-                      <input type="hidden" name="id" value={a.id} />
-                      <input type="hidden" name="edition_year" value={year} />
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <label className={labelCls}>
-                          <span>Distinction</span>
-                          <select name="type" defaultValue={a.type} className={inputCls}>
-                            <AwardOptions />
-                          </select>
-                        </label>
-                        <label className={labelCls}>
-                          <span>Joueur</span>
-                          <select name="player_id" defaultValue={a.player_id} className={inputCls}>
-                            {players.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                IT{p.promo} · {p.full_name}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      </div>
-                      <ScorerFields points={a.points} games={a.games} />
-                    </ActionForm>
-                    <DeleteButton action={deleteAward} fields={{ id: a.id }} label="Retirer cette distinction" confirmText="Retirer cette distinction ?" />
-                  </div>
-                </details>
-              </li>
-            ))}
-          </ul>
-        )}
-        <ActionForm action={addAward} submit="Ajouter">
-          <input type="hidden" name="edition_year" value={year} />
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className={labelCls}>
-              <span>Distinction</span>
-              <select name="type" required defaultValue="" className={inputCls}>
-                <option value="" disabled>
-                  Choisir…
-                </option>
-                <AwardOptions />
-              </select>
-            </label>
-            <label className={labelCls}>
-              <span>Joueur</span>
-              <select name="player_id" required className={inputCls} defaultValue="">
-                <option value="" disabled>
-                  Choisir…
-                </option>
-                {players.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    IT{p.promo} · {p.full_name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <ScorerFields />
-          <p className="text-xs text-ink-soft">
-            Joueur absent de la liste ? Ajoute-le d&apos;abord dans{" "}
-            <Link href="/admin/promos" className="text-teal">
-              Promos et joueurs
-            </Link>
-            .
-          </p>
-        </ActionForm>
-      </Card>
+  const allEblContent = (
+    <Link href={`/admin/editions/${year}/all-ebl`} className="block rounded-2xl border-2 border-gold bg-gold/10 p-4 font-semibold hover:bg-gold/20">
+      ⭐ All-Star EBL Team {e.label} : candidats, vote, liens des capitaines →
+    </Link>
+  );
 
+  const reglagesContent = (
+    <div className="space-y-8">
       <Card id="infos" title="Infos de l'édition">
         <ActionForm action={saveEdition}>
           <input type="hidden" name="start_year" value={year} />
@@ -340,6 +397,36 @@ export default async function AdminEdition({ params }: Props) {
           confirmText={`Supprimer l'édition ${e.label}, ses matchs et ses distinctions ? C'est définitif.`}
         />
       </div>
+    </div>
+  );
+
+  const tabs: TabDef[] = [
+    { id: "resume", label: "Résumé", content: resumeContent },
+    { id: "matchs", label: "Matchs", badge: pending || undefined, content: matchsContent },
+    { id: "equipes", label: "Équipes", content: equipesContent },
+    { id: "distinctions", label: "Distinctions", content: distinctionsContent },
+    ...(year >= ALLEBL_FIRST_YEAR ? [{ id: "allebl", label: "All-EBL", content: allEblContent }] : []),
+    { id: "reglages", label: "Réglages", content: reglagesContent },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="font-display text-3xl font-bold uppercase">Édition {e.label}</h1>
+        <Link href={`/editions/${e.label}`} className="text-sm text-teal" target="_blank">
+          Voir sur le site ↗
+        </Link>
+      </div>
+      <EditionTabs tabs={tabs} />
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl bg-surface-2 p-3">
+      <dt className="text-xs uppercase tracking-wider text-ink-soft">{label}</dt>
+      <dd className="mt-1 font-display text-xl font-bold">{value}</dd>
     </div>
   );
 }
