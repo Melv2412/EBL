@@ -85,7 +85,7 @@ export default async function AdminPromo({ params }: Props) {
         </p>
         <div className="space-y-3">
           {roster.map((p) => (
-            <details key={p.id} className="rounded-xl border border-line p-3">
+            <details key={p.id} id={`joueur-${p.id}`} className="scroll-mt-20 rounded-xl border border-line p-3">
               <summary className="flex cursor-pointer items-center gap-3">
                 {p.photo_url ? (
                   <Image src={p.photo_url} alt="" width={36} height={36} className="h-9 w-9 rounded-full object-cover" />
@@ -105,7 +105,7 @@ export default async function AdminPromo({ params }: Props) {
               </div>
             </details>
           ))}
-          <details className="rounded-xl border border-dashed border-line p-3" open={roster.length === 0}>
+          <details id="nouveau-joueur" className="scroll-mt-20 rounded-xl border border-dashed border-line p-3" open={roster.length === 0}>
             <summary className="cursor-pointer font-semibold text-teal">+ Ajouter un joueur</summary>
             <div className="mt-3">
               <PlayerForm promo={n} />

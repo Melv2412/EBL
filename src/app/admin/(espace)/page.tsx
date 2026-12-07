@@ -8,6 +8,7 @@ import { adminTodos, type Todo, type TodoIcon } from "@/lib/admin-todo";
 import { currentAdmin, supabaseServer } from "@/lib/supabase-server";
 import { PromoBadge } from "@/components/promo-badge";
 import { AdminIcon, type AdminIconName } from "../admin-icons";
+import { SearchButton } from "../command-palette";
 import { describer, type AuditEntry } from "./historique/describe";
 
 const TZ = "Africa/Abidjan";
@@ -85,15 +86,18 @@ export default async function AdminDashboard() {
               : `${todos.length} chose${todos.length > 1 ? "s" : ""} à traiter.${firstUrgent ? ` La plus urgente : ${firstUrgent.title.charAt(0).toLowerCase()}${firstUrgent.title.slice(1)}.` : ""}`}
           </p>
         </div>
-        {season && (
-          <Link
-            href={seasonHref}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-teal px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-strong"
-          >
-            <AdminIcon name="zap" size={18} />
-            Saisir un résultat
-          </Link>
-        )}
+        <div className="flex flex-wrap gap-2">
+          <SearchButton />
+          {season && (
+            <Link
+              href={`${seasonHref}#poule`}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-teal px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-strong"
+            >
+              <AdminIcon name="zap" size={18} />
+              Saisir un résultat
+            </Link>
+          )}
+        </div>
       </header>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -147,8 +151,8 @@ export default async function AdminDashboard() {
       <section>
         <h2 className="mb-3 font-display text-xl font-bold uppercase">Raccourcis</h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Shortcut href={seasonHref} icon="zap" title="Saisir un résultat" sub="Score, MVP, forfait" />
-          <Shortcut href={seasonHref} icon="medal" title="Ajouter une distinction" sub="MVP, DPOY, révélation…" />
+          <Shortcut href={`${seasonHref}#poule`} icon="zap" title="Saisir un résultat" sub="Score, MVP, forfait" />
+          <Shortcut href={`${seasonHref}#distinctions`} icon="medal" title="Ajouter une distinction" sub="MVP, DPOY, révélation…" />
           <Shortcut href="/admin/promos" icon="users" title="Promos et joueurs" sub="Effectifs, photos, logos" />
           <Shortcut href="/admin/accueil" icon="image" title="Page d'accueil" sub="Mode, diaporama" />
         </div>

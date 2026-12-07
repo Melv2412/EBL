@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "./actions";
 import { AdminIcon, type AdminIconName } from "./admin-icons";
+import { openSearch } from "./command-palette";
 
 type Item = { href: string; label: string; short: string; icon: AdminIconName; active: (path: string) => boolean };
 
@@ -102,6 +103,17 @@ export function AdminSidebar({ username, season }: { username: string; season: {
             <span className="w-6 text-center">A</span>
             <Fade>dmin EBL</Fade>
           </p>
+          <button
+            type="button"
+            onClick={openSearch}
+            title="Rechercher (Ctrl K)"
+            className="mb-2 flex items-center gap-4 whitespace-nowrap px-5 py-3 text-left text-sm font-medium text-white/70 transition-colors hover:bg-white/5 hover:text-white"
+          >
+            <AdminIcon name="search" />
+            <Fade>
+              Rechercher <kbd className="ml-2 rounded border border-white/20 px-1.5 text-xs text-white/50">Ctrl K</kbd>
+            </Fade>
+          </button>
           <ul className="flex flex-col gap-1">{main.map(railLink)}</ul>
           <p className="mt-4 whitespace-nowrap px-5 pb-1 text-[0.65rem] font-semibold uppercase tracking-[0.2em] text-white/40">
             <span aria-hidden className="inline-block w-6 border-t border-white/20 align-middle group-focus-within:hidden group-hover:hidden" />
@@ -130,6 +142,17 @@ export function AdminSidebar({ username, season }: { username: string; season: {
               <div className="fixed inset-0 z-40 md:hidden" role="dialog" aria-modal="true" aria-label="Plus de pages">
                 <button aria-label="Fermer" className="absolute inset-0 bg-night/50" onClick={() => setMore(false)} />
                 <div className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-night px-2 pb-[calc(env(safe-area-inset-bottom)+4.5rem)] pt-3 text-white shadow-2xl">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMore(false);
+                      openSearch();
+                    }}
+                    className="flex min-h-12 w-full items-center gap-4 rounded-xl px-4 text-left text-sm font-medium text-white/80"
+                  >
+                    <AdminIcon name="search" />
+                    Rechercher
+                  </button>
                   <ul>
                     {rest.map((item) => {
                       const active = item.active(pathname);

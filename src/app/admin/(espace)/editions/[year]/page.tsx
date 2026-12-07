@@ -64,14 +64,14 @@ export default async function AdminEdition({ params }: Props) {
       </div>
 
       {e.final && (
-        <Card title={e.final.winner ? "Finale (terminée)" : "Finale · match sec"}>
+        <Card id="finale" title={e.final.winner ? "Finale (terminée)" : "Finale · match sec"}>
           <p className="mb-3 font-semibold">{matchTitle(e.final, league)}</p>
           <SeriesForm series={e.final} year={year} league={league} options={promoOptions} players={data.players} />
         </Card>
       )}
 
       {e.semis.length > 0 && (
-        <Card title="Demi-finales · au meilleur des 3">
+        <Card id="demi-finales" title="Demi-finales · au meilleur des 3">
           <div className="space-y-4">
             {e.semis.map((s) => (
               <div key={s.id} className="rounded-xl border border-line p-4">
@@ -94,7 +94,7 @@ export default async function AdminEdition({ params }: Props) {
         </Card>
       )}
 
-      <Card title="Équipes inscrites">
+      <Card id="equipes" title="Équipes inscrites">
         <ActionForm action={saveTeams} submit="Enregistrer les équipes">
           <input type="hidden" name="edition_year" value={year} />
           <div className="grid gap-2 sm:grid-cols-2">
@@ -124,7 +124,7 @@ export default async function AdminEdition({ params }: Props) {
       </Card>
 
       {e.poule.length > 0 && (
-        <Card title={`Poule · ${e.poule.filter((s) => s.winner !== null).length}/${e.poule.length} matchs joués`}>
+        <Card id="poule" title={`Poule · ${e.poule.filter((s) => s.winner !== null).length}/${e.poule.length} matchs joués`}>
           <StandingsTable edition={e} league={league} compact />
           <ul className="mt-4 space-y-2">
             {poule.map((s) => (
@@ -201,7 +201,7 @@ export default async function AdminEdition({ params }: Props) {
         </div>
       </details>
 
-      <Card title="Distinctions">
+      <Card id="distinctions" title="Distinctions">
         {e.awards.length > 0 && (
           <ul className="mb-4 divide-y divide-line">
             {e.awards.map((a) => (
@@ -282,7 +282,7 @@ export default async function AdminEdition({ params }: Props) {
         </ActionForm>
       </Card>
 
-      <Card title="Infos de l'édition">
+      <Card id="infos" title="Infos de l'édition">
         <ActionForm action={saveEdition}>
           <input type="hidden" name="start_year" value={year} />
           <div className="grid gap-3 sm:grid-cols-2">
@@ -344,9 +344,9 @@ export default async function AdminEdition({ params }: Props) {
   );
 }
 
-function Card({ title, children }: { title: string; children: React.ReactNode }) {
+function Card({ id, title, children }: { id?: string; title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-2xl border border-line bg-surface p-5">
+    <section id={id} className="scroll-mt-20 rounded-2xl border border-line bg-surface p-5">
       <h2 className="mb-4 font-display text-xl font-bold uppercase">{title}</h2>
       {children}
     </section>

@@ -74,7 +74,7 @@ export function adminTodos({
         icon: s.round === "finale" ? "trophy" : "ball",
         title: `${versus(s)} : pas de résultat`,
         sub: `${ROUND[s.round]} ${e.label} · prévu le ${dayFmt.format(new Date(`${date}T00:00:00Z`))}`,
-        href,
+        href: `${href}#${s.round === "finale" ? "finale" : s.round === "demi" ? "demi-finales" : "poule"}`,
         cta: "Saisir",
       });
     }
