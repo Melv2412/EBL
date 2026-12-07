@@ -4,27 +4,42 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, 
 
 export type TabDef = { id: string; label: string; badge?: number; content: ReactNode };
 
-/** Blocs qui vivent dans un onglet : #poule ouvre l'onglet Matchs, #infos ouvre Réglages, etc. */
-const SECTION_TAB: Record<string, string> = {
-  finale: "matchs",
-  "demi-finales": "matchs",
-  poule: "matchs",
-  infos: "reglages",
+type Config = {
+  ids: string[];
+  /** Ancre d'un bloc → onglet qui le contient (#poule ouvre « matchs »). */
+  anchors: Record<string, string>;
+  /** Début d'ancre → onglet (#joueur-12 ouvre « effectif »). */
+  prefixes: Record<string, string>;
 };
 
-/** Onglets de la page d'édition. L'adresse (#matchs, #poule…) ouvre le bon onglet et fait défiler jusqu'au bloc. */
-export function EditionTabs({ tabs }: { tabs: TabDef[] }) {
+/**
+ * Onglets d'une page d'admin. L'adresse suit l'onglet affiché (#matchs, #identite…) et une ancre
+ * de bloc ouvre l'onglet qui la contient puis fait défiler jusqu'à elle.
+ */
+export function AdminTabs({
+  tabs,
+  label,
+  anchors = {},
+  prefixes = {},
+}: {
+  tabs: TabDef[];
+  label: string;
+  anchors?: Record<string, string>;
+  prefixes?: Record<string, string>;
+}) {
   const ids = tabs.map((t) => t.id);
-  const key = ids.join("|");
+  // Une seule chaîne : les effets ne se relancent que si la configuration change vraiment.
+  const key = JSON.stringify({ ids, anchors, prefixes } satisfies Config);
   const [active, setActive] = useState(ids[0]);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
-    const list = key.split("|");
+    const cfg = JSON.parse(key) as Config;
     const sync = () => {
       const hash = decodeURIComponent(window.location.hash.slice(1));
       if (!hash) return;
-      const tab = list.includes(hash) ? hash : SECTION_TAB[hash];
+      const prefix = Object.keys(cfg.prefixes).find((p) => hash.startsWith(p));
+      const tab = cfg.ids.includes(hash) ? hash : (cfg.anchors[hash] ?? (prefix ? cfg.prefixes[prefix] : undefined));
       if (!tab) return;
       setActive(tab);
       if (tab !== hash) {
@@ -57,7 +72,7 @@ export function EditionTabs({ tabs }: { tabs: TabDef[] }) {
     <div>
       <div
         role="tablist"
-        aria-label="Sections de l'édition"
+        aria-label={label}
         onKeyDown={onKeyDown}
         className="sticky top-15.25 z-20 -mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-line bg-bg/95 px-4 backdrop-blur scrollbar-none"
       >

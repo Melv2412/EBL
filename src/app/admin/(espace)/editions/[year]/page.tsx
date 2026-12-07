@@ -21,7 +21,7 @@ import {
 } from "../../../actions";
 import { ActionForm, DeleteButton, inputCls, labelCls } from "../../../form";
 import { MATCH_STATS, MAX_MATCH_STATS, type Game, type MatchStatKey, type Player, type Series } from "@/lib/types";
-import { EditionTabs, type TabDef } from "./edition-tabs";
+import { AdminTabs, type TabDef } from "../../../admin-tabs";
 
 type Props = { params: Promise<{ year: string }> };
 
@@ -417,7 +417,11 @@ export default async function AdminEdition({ params }: Props) {
           Voir sur le site ↗
         </Link>
       </div>
-      <EditionTabs tabs={tabs} />
+      <AdminTabs
+        label="Sections de l'édition"
+        anchors={{ finale: "matchs", "demi-finales": "matchs", poule: "matchs", infos: "reglages" }}
+        tabs={tabs}
+      />
     </div>
   );
 }

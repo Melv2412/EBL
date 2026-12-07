@@ -2,12 +2,17 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getLeagueData } from "@/lib/data";
-import { buildLeague, promoCode, promoSlug } from "@/lib/league";
+import { AWARDS } from "@/lib/awards";
+import { buildLeague, currentSeasonYear, levelOf, promoCode, promoSlug } from "@/lib/league";
 import type { Player } from "@/lib/types";
 import { PromoBadge } from "@/components/promo-badge";
 import { deletePlayer, savePlayer, savePromo } from "../../../actions";
 import { ImageInput } from "../../../image-input";
 import { ActionForm, DeleteButton, inputCls, labelCls } from "../../../form";
+import { AdminIcon } from "../../../admin-icons";
+import { AdminTabs } from "../../../admin-tabs";
+import { RosterBrowser, type RosterItem } from "./roster-browser";
+import { IdentityPanel } from "./identity-panel";
 
 type Props = { params: Promise<{ number: string }> };
 
@@ -16,26 +21,80 @@ const POSITIONS = ["Meneur", "Arrière", "Ailier", "Ailier fort", "Intérieur", 
 export default async function AdminPromo({ params }: Props) {
   const n = Number((await params).number);
   const data = await getLeagueData();
-  const promo = buildLeague(data).promo(n);
+  const league = buildLeague(data);
+  const promo = league.promo(n);
   if (!promo) notFound();
   const roster = data.players.filter((p) => p.promo === n).sort((a, b) => a.full_name.localeCompare(b.full_name));
+  const level = levelOf(promo, currentSeasonYear());
+  const levelLabel = level ?? "Hors saison";
+  const titles = league.editions.filter((e) => e.champion?.number === n).sort((a, b) => b.start_year - a.start_year);
+  const awards = league.editions
+    .flatMap((e) => e.awards.filter((a) => a.promo.number === n).map((a) => ({ e, a })))
+    .sort((x, y) => y.e.start_year - x.e.start_year);
+  const withoutPhoto = roster.filter((p) => !p.photo_url).length;
 
-  return (
-    <div className="space-y-8">
-      <div className="flex items-center gap-4">
-        <PromoBadge promo={promo} size={64} />
-        <div>
+  const items: RosterItem[] = roster.map((p) => ({
+    id: p.id,
+    name: p.full_name,
+    position: p.position,
+    captain: p.is_captain,
+    starter: p.is_starter,
+    photo: p.photo_url,
+    color: promo.color_primary,
+    form: (
+      <div className="space-y-4">
+        <PlayerForm promo={n} player={p} />
+        <DeleteButton
+          action={deletePlayer}
+          fields={{ id: p.id }}
+          confirmText={`Supprimer ${p.full_name} ? Ses distinctions seront aussi supprimées.`}
+        />
+      </div>
+    ),
+  }));
+
+  const banner = (
+    <div
+      className="relative flex items-end gap-4 overflow-hidden rounded-3xl p-6 text-white"
+      style={{ background: `linear-gradient(140deg, ${promo.color_primary}, color-mix(in srgb, ${promo.color_primary} 60%, black))` }}
+    >
+      {promo.team_photo_url && (
+        <Image src={promo.team_photo_url} alt="" fill sizes="(min-width: 896px) 896px, 100vw" className="object-cover opacity-45" />
+      )}
+      <div className="relative flex w-full items-end gap-4">
+        <PromoBadge promo={promo} size={76} />
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-bold uppercase tracking-widest text-white/80">
+            {levelLabel} · entrée en {promo.entry_year}
+          </p>
           <h1 className="font-display text-3xl font-bold uppercase">
             {promoCode(promo)} · {promo.name ?? "Sans nom"}
           </h1>
-          <Link href={`/promos/${promoSlug(promo)}`} target="_blank" className="text-sm text-teal">
-            Voir sur le site ↗
-          </Link>
+          <p className="text-sm text-white/85">
+            {titles.length ? `Championne ${titles.length} fois` : "Pas encore de titre"}
+          </p>
         </div>
+        <Link
+          href={`/promos/${promoSlug(promo)}`}
+          target="_blank"
+          className="hidden shrink-0 items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-3 py-2 text-sm font-semibold sm:inline-flex"
+        >
+          Page publique ↗
+        </Link>
       </div>
+    </div>
+  );
 
-      <section className="rounded-2xl border border-line bg-surface p-5">
-        <h2 className="mb-4 font-display text-xl font-bold uppercase">Identité</h2>
+  const identite = (
+    <IdentityPanel
+      code={promoCode(promo)}
+      name={promo.name ?? ""}
+      primary={promo.color_primary}
+      secondary={promo.color_secondary}
+      logoUrl={promo.logo_url}
+      levelLabel={levelLabel}
+      rosterCount={roster.length}
+      form={
         <ActionForm action={savePromo}>
           <input type="hidden" name="number" value={promo.number} />
           <div className="grid gap-3 sm:grid-cols-2">
@@ -45,6 +104,7 @@ export default async function AdminPromo({ params }: Props) {
             </label>
             <label className={labelCls}>
               <span>Année d&apos;entrée en L1</span>
+              <span className="block text-xs font-normal text-ink-soft">Sert à calculer le niveau (L1 à M2) de chaque saison</span>
               <input name="entry_year" type="number" defaultValue={promo.entry_year} required className={inputCls} />
             </label>
             <label className={labelCls}>
@@ -75,45 +135,101 @@ export default async function AdminPromo({ params }: Props) {
             </label>
           )}
         </ActionForm>
-      </section>
+      }
+    />
+  );
 
-      <section className="rounded-2xl border border-line bg-surface p-5">
-        <h2 className="mb-1 font-display text-xl font-bold uppercase">Effectif</h2>
-        <p className="mb-4 text-sm text-ink-soft">
-          N&apos;ajoute une photo qu&apos;avec l&apos;accord du joueur. L&apos;effectif s&apos;affiche sur le site à partir
-          de 5 joueurs.
-        </p>
-        <div className="space-y-3">
-          {roster.map((p) => (
-            <details key={p.id} id={`joueur-${p.id}`} className="scroll-mt-20 rounded-xl border border-line p-3">
-              <summary className="flex cursor-pointer items-center gap-3">
-                {p.photo_url ? (
-                  <Image src={p.photo_url} alt="" width={36} height={36} className="h-9 w-9 rounded-full object-cover" />
-                ) : (
-                  <span className="h-9 w-9 rounded-full" style={{ background: promo.color_primary }} />
-                )}
-                <span className="font-medium">{p.full_name}</span>
-                <span className="text-sm text-ink-soft">{p.position}</span>
-              </summary>
-              <div className="mt-3 space-y-3">
-                <PlayerForm promo={n} player={p} />
-                <DeleteButton
-                  action={deletePlayer}
-                  fields={{ id: p.id }}
-                  confirmText={`Supprimer ${p.full_name} ? Ses distinctions seront aussi supprimées.`}
-                />
-              </div>
-            </details>
-          ))}
-          <details id="nouveau-joueur" className="scroll-mt-20 rounded-xl border border-dashed border-line p-3" open={roster.length === 0}>
-            <summary className="cursor-pointer font-semibold text-teal">+ Ajouter un joueur</summary>
-            <div className="mt-3">
-              <PlayerForm promo={n} />
-            </div>
-          </details>
-        </div>
-      </section>
+  const palmares = (
+    <div className="space-y-4">
+      <Card title="Titres">
+        {titles.length === 0 ? (
+          <p className="text-sm text-ink-soft">Aucun titre de championne pour l&apos;instant.</p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {titles.map((e) => (
+              <li key={e.start_year} className="flex items-center gap-3 py-3 text-sm">
+                <AdminIcon name="trophy" className="text-gold" />
+                <span className="flex-1">
+                  <strong>Championne {e.label}</strong>
+                  {levelOf(promo, e.start_year) && <span className="text-ink-soft"> · {levelOf(promo, e.start_year)}</span>}
+                </span>
+                <Link href={`/admin/editions/${e.start_year}`} className="text-sm font-semibold text-teal">
+                  Voir l&apos;édition →
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <Card title="Distinctions">
+        {awards.length === 0 ? (
+          <p className="text-sm text-ink-soft">Aucune distinction enregistrée.</p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {awards.map(({ e, a }) => (
+              <li key={a.id} className="flex items-center gap-3 py-3 text-sm">
+                <AdminIcon name="medal" />
+                <span className="flex-1">
+                  <strong>{AWARDS[a.type].label}</strong> : {a.player.full_name}
+                  <span className="text-ink-soft"> · {e.label}</span>
+                </span>
+                <Link href={`/admin/editions/${e.start_year}#distinctions`} className="text-sm font-semibold text-teal">
+                  Voir →
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <p className="text-xs text-ink-soft">
+        Lecture seule : le palmarès se calcule à partir des éditions. Pour le corriger, passe par la page de l&apos;édition.
+      </p>
     </div>
+  );
+
+  return (
+    <div className="space-y-6">
+      {banner}
+      <AdminTabs
+        label="Sections de la promo"
+        anchors={{ "nouveau-joueur": "effectif" }}
+        prefixes={{ "joueur-": "effectif" }}
+        tabs={[
+          {
+            id: "effectif",
+            label: "Effectif",
+            badge: roster.length || undefined,
+            content: (
+              <RosterBrowser
+                items={items}
+                withoutPhoto={withoutPhoto}
+                addForm={
+                  <div className="space-y-2">
+                    <p className="text-sm text-ink-soft">
+                      N&apos;ajoute une photo qu&apos;avec l&apos;accord du joueur. L&apos;effectif s&apos;affiche sur le site à partir de 5 joueurs.
+                    </p>
+                    <PlayerForm promo={n} />
+                  </div>
+                }
+              />
+            ),
+          },
+          { id: "identite", label: "Identité", content: identite },
+          { id: "palmares", label: "Palmarès", content: palmares },
+        ]}
+      />
+    </div>
+  );
+}
+
+function Card({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-2xl border border-line bg-surface p-5">
+      <h2 className="mb-2 font-display text-xl font-bold uppercase">{title}</h2>
+      {children}
+    </section>
   );
 }
 
