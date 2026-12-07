@@ -41,7 +41,7 @@ select v.y, v.t::award_type, p.id
 from (values
   (2023, 'mvp',               'Yoann Debe'),
   (2023, 'mention_honorable', 'Baki Elysée'),
-  (2024, 'mvp',               'Boni Jean-Elie'),
+  (2024, 'mvp_finale',        'Boni Jean-Elie'),
   (2024, 'mention_honorable', 'Oulé Désiré')
 ) as v(y, t, name)
 join players p on p.full_name = v.name;

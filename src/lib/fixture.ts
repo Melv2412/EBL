@@ -42,7 +42,7 @@ export const fixture: LeagueData = {
   awards: [
     { id: 1, edition_year: 2023, type: "mvp", player_id: 1 },
     { id: 2, edition_year: 2023, type: "mention_honorable", player_id: 2 },
-    { id: 3, edition_year: 2024, type: "mvp", player_id: 3 },
+    { id: 3, edition_year: 2024, type: "mvp_finale", player_id: 3 },
     { id: 4, edition_year: 2024, type: "mention_honorable", player_id: 4 },
   ],
   games: [],
