@@ -109,7 +109,10 @@ export function hallCandidates(league: League, entries: HallEntry[], year = curr
 
     if (levelOf(champ, e.start_year) === "L1") add("premier_titre_l1", champ, null, `Championne en L1 (${e.label})`);
 
-    const next = league.edition(e.start_year + 1);
+    // Doublé : titre à la saison suivante. Une saison annulée entre les deux ne coupe pas la série.
+    let y = e.start_year + 1;
+    while (league.edition(y)?.cancelled) y++;
+    const next = league.edition(y);
     if (next?.champion?.number === champ.number) add("double", champ, null, `Championne ${e.label} et ${next.label}`);
 
     // Saison parfaite : titre sans aucune défaite. Il faut connaître au moins un match de poule de la promo.

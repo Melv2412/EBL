@@ -300,8 +300,14 @@ export function buildLeague(data: LeagueData) {
     const lines: string[] = [];
     const level = levelOf(p, year);
 
+    // Titres de suite juste avant cette finale. Une saison annulée ne coupe pas la série.
     let streak = 0;
-    for (let y = year - 1; editions.find((e) => e.start_year === y)?.champion?.number === p.number; y--) streak++;
+    for (let y = year - 1; ; y--) {
+      const e = editions.find((x) => x.start_year === y);
+      if (e?.cancelled) continue;
+      if (e?.champion?.number !== p.number) break;
+      streak++;
+    }
     const titles = editions.filter((e) => e.start_year < year && e.champion?.number === p.number).length;
 
     if (streak > 0) lines.push(`Champion en titre, vise ${streak === 1 ? "le doublé" : streak === 2 ? "le triplé" : `un ${streak + 1}e titre de suite`}`);
