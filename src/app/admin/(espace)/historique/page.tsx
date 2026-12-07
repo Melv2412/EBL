@@ -4,6 +4,7 @@ import { buildLeague } from "@/lib/league";
 import { supabaseServer } from "@/lib/supabase-server";
 import { restoreEntries } from "../../actions";
 import { DeleteButton, inputCls } from "../../form";
+import { AdminIcon } from "../../admin-icons";
 import { CATEGORIES, categoryOf, describer, type AuditEntry, type Category } from "./describe";
 
 const TZ = "Africa/Abidjan";
@@ -12,6 +13,22 @@ const dayKey = new Intl.DateTimeFormat("fr-CA", { timeZone: TZ });
 const timeFmt = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
 
 const LIMIT = 500;
+
+/** « Aujourd'hui », « Hier · dimanche 6 décembre » ou la date complète. */
+function dayLabel(date: Date, key: string) {
+  const now = new Date();
+  const full = dayFmt.format(date);
+  if (key === dayKey.format(now)) return `Aujourd'hui · ${full}`;
+  if (key === dayKey.format(new Date(now.getTime() - 86_400_000))) return `Hier · ${full}`;
+  return full;
+}
+
+/** Pastille selon ce que fait l'action : ajout, modification, suppression. */
+const ACTION_ICON = {
+  insert: { icon: "plus", cls: "bg-teal-soft text-teal", label: "Ajout" },
+  update: { icon: "check", cls: "bg-gold/25 text-ink", label: "Modification" },
+  delete: { icon: "x", cls: "bg-red-100 text-red-700", label: "Suppression" },
+} as const;
 
 type Props = { searchParams: Promise<{ cat?: string; admin?: string; q?: string }> };
 
@@ -73,7 +90,7 @@ export default async function HistoryPage({ searchParams }: Props) {
     const key = dayKey.format(date);
     const last = days.at(-1);
     if (last?.key === key) last.groups.push(g);
-    else days.push({ key, label: dayFmt.format(date), groups: [g] });
+    else days.push({ key, label: dayLabel(date, key), groups: [g] });
   }
 
   const href = (next: { cat?: string | null; admin?: string | null }) => {
@@ -96,12 +113,12 @@ export default async function HistoryPage({ searchParams }: Props) {
       <div>
         <h1 className="font-display text-3xl font-bold uppercase">Historique</h1>
         <p className="text-sm text-ink-soft">
-          « Annuler » remet l&apos;ancienne valeur (ou recrée ce qui a été supprimé) ; l&apos;annulation apparaît elle-même dans
+          Qui a changé quoi, et quand. « Annuler » remet l&apos;ancienne valeur (ou recrée ce qui a été supprimé) ; l&apos;annulation apparaît elle-même dans
           l&apos;historique.
         </p>
       </div>
 
-      <nav aria-label="Catégories" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+      <nav aria-label="Catégories" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 scrollbar-none">
         <Link href={href({ cat: null })} className={chip(!cat)} aria-current={!cat ? "page" : undefined}>
           Tout
         </Link>
@@ -143,7 +160,7 @@ export default async function HistoryPage({ searchParams }: Props) {
 
       {days.map((day) => (
         <section key={day.key} className="space-y-3">
-          <h2 className="sticky top-[61px] z-10 -mx-4 bg-bg/95 px-4 py-2 font-display text-sm font-bold uppercase tracking-widest text-ink-soft backdrop-blur">
+          <h2 className="sticky top-15.25 z-10 -mx-4 bg-bg/95 px-4 py-2 font-display text-sm font-bold uppercase tracking-widest text-ink-soft backdrop-blur">
             {day.label} <span className="font-sans font-normal normal-case tracking-normal">· {day.groups.length}</span>
           </h2>
           <ol className="space-y-3">
@@ -152,57 +169,66 @@ export default async function HistoryPage({ searchParams }: Props) {
               const open = g.filter((e) => !e.restored_at);
               const cats = [...new Set(g.map((e) => categoryOf(e.table_name)).filter((c): c is Category => c !== null))];
               return (
-                <li key={head.tx} className="rounded-2xl border border-line bg-surface p-4">
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <p className="flex flex-wrap items-center gap-2 text-sm">
-                      <strong>{head.actor_name ?? "Système"}</strong>
-                      <span className="text-ink-soft">{timeFmt.format(new Date(head.at))}</span>
-                      {cats.map((c) => (
-                        <Link
-                          key={c}
-                          href={href({ cat: c })}
-                          className="rounded-full bg-teal/10 px-2 py-0.5 text-xs font-semibold text-teal hover:bg-teal/20"
-                        >
-                          {CATEGORIES[c].label}
-                        </Link>
-                      ))}
-                    </p>
-                    {open.length > 0 && (
-                      <DeleteButton
-                        action={restoreEntries}
-                        fields={{ ids: open.map((e) => e.id).join(",") }}
-                        label={g.length > 1 ? "Annuler toute l'action" : "Annuler"}
-                        confirmText="Annuler cette modification et revenir à l'état précédent ?"
-                      />
-                    )}
+                <li key={head.tx} className="flex gap-3 rounded-2xl border border-line bg-surface p-4">
+                  <span
+                    title={ACTION_ICON[head.action].label}
+                    className={`grid size-9 shrink-0 place-items-center rounded-full ${ACTION_ICON[head.action].cls}`}
+                  >
+                    <AdminIcon name={ACTION_ICON[head.action].icon} size={18} />
+                    <span className="sr-only">{ACTION_ICON[head.action].label}</span>
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <p className="flex flex-wrap items-center gap-2 text-sm">
+                        <strong>{head.actor_name ?? "Système"}</strong>
+                        <span className="text-ink-soft">{timeFmt.format(new Date(head.at))}</span>
+                        {cats.map((c) => (
+                          <Link
+                            key={c}
+                            href={href({ cat: c })}
+                            className="rounded-full bg-teal/10 px-2 py-0.5 text-xs font-semibold text-teal hover:bg-teal/20"
+                          >
+                            {CATEGORIES[c].label}
+                          </Link>
+                        ))}
+                      </p>
+                      {open.length > 0 && (
+                        <DeleteButton
+                          action={restoreEntries}
+                          fields={{ ids: open.map((e) => e.id).join(",") }}
+                          label={g.length > 1 ? "Annuler toute l'action" : "Annuler"}
+                          confirmText="Annuler cette modification et revenir à l'état précédent ?"
+                        />
+                      )}
+                    </div>
+                    <ul className="space-y-2 text-sm">
+                      {g
+                        .filter(
+                          (e, _, all) => !(e.table_name === "games" && all.some((x) => x.table_name === "series" && x.action === "delete")),
+                        )
+                        .map((e) => {
+                          const d = describe(e);
+                          return (
+                            <li key={e.id} className={e.restored_at ? "opacity-50" : ""}>
+                              <p>
+                                {d.sentence}
+                                {e.restored_at && <span className="ml-2 text-xs font-semibold text-teal">annulé</span>}
+                              </p>
+                              {d.changes.length > 0 && (
+                                <ul className="mt-1 space-y-0.5 border-l-2 border-line pl-3 text-xs text-ink-soft">
+                                  {d.changes.map((c) => (
+                                    <li key={c.label}>
+                                      {c.label} : <span className="line-through">{c.before}</span> →{" "}
+                                      <span className="font-semibold text-ink">{c.after}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </li>
+                          );
+                        })}
+                    </ul>
                   </div>
-                  <ul className="space-y-2 text-sm">
-                    {g
-                      .filter(
-                        (e, _, all) => !(e.table_name === "games" && all.some((x) => x.table_name === "series" && x.action === "delete")),
-                      )
-                      .map((e) => {
-                        const d = describe(e);
-                        return (
-                          <li key={e.id} className={e.restored_at ? "opacity-50" : ""}>
-                            <p>
-                              {d.sentence}
-                              {e.restored_at && <span className="ml-2 text-xs font-semibold text-teal">annulé</span>}
-                            </p>
-                            {d.changes.length > 0 && (
-                              <ul className="mt-1 space-y-0.5 border-l-2 border-line pl-3 text-xs text-ink-soft">
-                                {d.changes.map((c) => (
-                                  <li key={c.label}>
-                                    {c.label} : <span className="line-through">{c.before}</span> →{" "}
-                                    <span className="font-semibold text-ink">{c.after}</span>
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
-                          </li>
-                        );
-                      })}
-                  </ul>
                 </li>
               );
             })}

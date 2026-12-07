@@ -44,8 +44,31 @@ const TABBAR = ["/admin", "season", "/admin/promos", "/admin/editions"];
  * Ordinateur : rail d'icônes à gauche qui se déplie au survol (ou au clavier) par-dessus le contenu.
  * Mobile : barre du bas (5 entrées au plus) et un panneau « Plus » pour le reste.
  */
-export function AdminSidebar({ username, season }: { username: string; season: { year: number; label: string } | null }) {
+export function AdminSidebar({
+  username,
+  season,
+  badges = {},
+}: {
+  username: string;
+  season: { year: number; label: string } | null;
+  /** Compteurs du menu par lien : matchs à saisir, candidats au Hall of Fame. */
+  badges?: Record<string, number>;
+}) {
   const pathname = usePathname();
+  const icon = (item: Item) => {
+    const n = badges[item.href] ?? 0;
+    return (
+      <span className="relative shrink-0">
+        <AdminIcon name={item.icon} />
+        {n > 0 && (
+          <span className="absolute -right-2 -top-1.5 min-w-4 rounded-full bg-gold px-1 text-center text-[0.65rem] font-bold leading-4 text-night">
+            {n}
+            <span className="sr-only"> à traiter</span>
+          </span>
+        )}
+      </span>
+    );
+  };
   const { main, follow } = buildNav(season);
   // La barre du bas est rendue directement dans <body> : l'animation des pages (template.tsx)
   // ne doit pas l'entraîner, sinon elle quitte le bas de l'écran sur iPhone.
@@ -80,7 +103,7 @@ export function AdminSidebar({ username, season }: { username: string; season: {
           }`}
         >
           {active && <span aria-hidden className="absolute inset-y-1 left-0 w-1 rounded-r bg-gold" />}
-          <AdminIcon name={item.icon} />
+          {icon(item)}
           <Fade>{item.label}</Fade>
         </Link>
       </li>
@@ -165,7 +188,7 @@ export function AdminSidebar({ username, season }: { username: string; season: {
                               active ? "bg-white/5 text-gold" : "text-white/80"
                             }`}
                           >
-                            <AdminIcon name={item.icon} />
+                            {icon(item)}
                             {item.label}
                           </Link>
                         </li>
@@ -191,7 +214,7 @@ export function AdminSidebar({ username, season }: { username: string; season: {
                 return (
                   <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={tabCls(active)}>
                     {active && <span aria-hidden className="absolute inset-x-4 top-0 h-0.5 rounded-b bg-gold" />}
-                    <AdminIcon name={item.icon} />
+                    {icon(item)}
                     {item.short}
                   </Link>
                 );

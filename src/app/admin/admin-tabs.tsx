@@ -2,7 +2,15 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 
-export type TabDef = { id: string; label: string; badge?: number; content: ReactNode };
+export type TabDef = {
+  id: string;
+  label: string;
+  badge?: number;
+  /** Variante « étapes » : sous-titre et étape terminée. */
+  sub?: string;
+  done?: boolean;
+  content: ReactNode;
+};
 
 type Config = {
   ids: string[];
@@ -21,16 +29,22 @@ export function AdminTabs({
   label,
   anchors = {},
   prefixes = {},
+  initial,
+  variant = "tabs",
 }: {
   tabs: TabDef[];
   label: string;
   anchors?: Record<string, string>;
   prefixes?: Record<string, string>;
+  /** Onglet ouvert sans ancre dans l'adresse (le premier par défaut). */
+  initial?: string;
+  /** « steps » : étapes numérotées avec un sous-titre, cochées quand elles sont faites. */
+  variant?: "tabs" | "steps";
 }) {
   const ids = tabs.map((t) => t.id);
   // Une seule chaîne : les effets ne se relancent que si la configuration change vraiment.
   const key = JSON.stringify({ ids, anchors, prefixes } satisfies Config);
-  const [active, setActive] = useState(ids[0]);
+  const [active, setActive] = useState(initial && ids.includes(initial) ? initial : ids[0]);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
@@ -74,10 +88,47 @@ export function AdminTabs({
         role="tablist"
         aria-label={label}
         onKeyDown={onKeyDown}
-        className="sticky top-15.25 z-20 -mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-line bg-bg/95 px-4 backdrop-blur scrollbar-none"
+        className={
+          variant === "steps"
+            ? "sticky top-15.25 z-20 -mx-4 mb-6 flex gap-2 overflow-x-auto bg-bg/95 px-4 py-2 backdrop-blur scrollbar-none"
+            : "sticky top-15.25 z-20 -mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-line bg-bg/95 px-4 backdrop-blur scrollbar-none"
+        }
       >
         {tabs.map((t, i) => {
           const on = t.id === active;
+          if (variant === "steps") {
+            return (
+              <button
+                key={t.id}
+                ref={(el) => {
+                  refs.current[i] = el;
+                }}
+                type="button"
+                role="tab"
+                id={`tab-${t.id}`}
+                aria-selected={on}
+                aria-controls={t.id}
+                tabIndex={on ? 0 : -1}
+                onClick={() => select(i)}
+                className={`flex min-h-14 min-w-40 flex-1 shrink-0 items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors ${
+                  on ? "border-teal bg-surface" : "border-line bg-surface/60 hover:border-teal/60"
+                }`}
+              >
+                <span
+                  className={`grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold ${
+                    t.done ? "bg-teal text-white" : on ? "bg-night text-white" : "bg-surface-2 text-ink-soft"
+                  }`}
+                >
+                  {t.done ? "✓" : i + 1}
+                  <span className="sr-only">{t.done ? " (fait)" : ""}</span>
+                </span>
+                <span className="min-w-0">
+                  <span className={`block text-sm font-semibold ${on ? "text-ink" : "text-ink-soft"}`}>{t.label}</span>
+                  {t.sub && <span className="block truncate text-xs text-ink-soft">{t.sub}</span>}
+                </span>
+              </button>
+            );
+          }
           return (
             <button
               key={t.id}

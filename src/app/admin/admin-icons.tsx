@@ -21,6 +21,8 @@ const PATHS = {
   check: "M5 12l5 5 9-10",
   x: "M6 6l12 12M18 6L6 18",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5",
+  alert: "M12 3L2 20h20L12 3zM12 10v4M12 17h.01",
+  grip: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01",
 } as const;
 
 export type AdminIconName = keyof typeof PATHS;
@@ -33,7 +35,7 @@ export function AdminIcon({ name, size = 22, className = "" }: { name: AdminIcon
       height={size}
       fill="none"
       stroke="currentColor"
-      strokeWidth={name === "more" ? 3 : 1.8}
+      strokeWidth={name === "more" || name === "grip" ? 3 : 1.8}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden

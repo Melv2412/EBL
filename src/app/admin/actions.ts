@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { currentAdmin, supabaseServer } from "@/lib/supabase-server";
 import { getLeagueData } from "@/lib/data";
-import { buildLeague } from "@/lib/league";
+import { buildLeague, LEVELS } from "@/lib/league";
+import { rankPoule } from "@/lib/standings";
 import { isHomeMode, type HomeSettings } from "@/lib/home-settings";
 import { HOME_SLIDES, orderedHomeSlides } from "@/lib/home-slides";
 import { randomUUID } from "node:crypto";
@@ -200,7 +201,23 @@ export async function saveEdition(_: FormState, fd: FormData) {
       const res = await db.from("editions").insert(row);
       if (res.error?.code === "23505") throw new Error(`L'édition ${start_year} existe déjà.`);
       check(res);
-      return "Édition créée.";
+      const done = ["Édition créée"];
+      if (fd.get("register_teams")) {
+        // Promos en cours d'études cette saison (L1 à M2), pas les anciens.
+        const promos = check<{ number: number; entry_year: number }[]>(await db.from("promos").select("number, entry_year"));
+        const current = promos
+          .filter((p) => start_year - p.entry_year >= 0 && start_year - p.entry_year < LEVELS.length)
+          .map((p) => p.number);
+        if (current.length) {
+          await syncPromos(db, "edition_teams", start_year, current);
+          done.push(`${current.length} équipes inscrites`);
+        }
+      }
+      if (fd.get("create_poule")) {
+        const created = await insertPoule(db, start_year);
+        if (created) done.push(`${created} matchs de poule créés`);
+      }
+      return `${done.join(", ")}.`;
     }
     check(await db.from("editions").update(row).eq("start_year", start_year));
     return "Édition enregistrée.";
@@ -352,7 +369,8 @@ export async function saveSeries(_: FormState, fd: FormData) {
       return "Finale enregistrée : l'édition est terminée et l'accueil affiche le champion.";
     }
     if (winner === null && games.length > 0) return `Enregistré : ${wins_a}-${wins_b}, série en cours.`;
-    return "Match enregistré.";
+    const next = edition_year && (round === "poule" || round === "demi") ? await advanceEdition(db, edition_year) : null;
+    return next ? `Match enregistré. ${next}` : "Match enregistré.";
   });
 }
 
@@ -385,28 +403,96 @@ export async function saveSemifinalists(_: FormState, fd: FormData) {
   });
 }
 
+type Db = Awaited<ReturnType<typeof supabaseServer>>;
+
+async function editionTeams(db: Db, year: number) {
+  return check<{ promo: number }[]>(await db.from("edition_teams").select("promo").eq("edition_year", year))
+    .map((t) => t.promo)
+    .sort((a, b) => a - b);
+}
+
+/** Insère les matchs de poule manquants et renvoie leur nombre (0 si moins de deux équipes). */
+async function insertPoule(db: Db, year: number) {
+  const teams = await editionTeams(db, year);
+  if (teams.length < 2) return 0;
+  const existing = check<{ promo_a: number; promo_b: number }[]>(
+    await db.from("series").select("promo_a, promo_b").eq("edition_year", year).eq("round", "poule"),
+  );
+  const key = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+  const done = new Set(existing.map((s) => key(s.promo_a, s.promo_b)));
+  const rows = [];
+  for (let i = 0; i < teams.length; i++)
+    for (let j = i + 1; j < teams.length; j++)
+      if (!done.has(key(teams[i], teams[j])))
+        rows.push({ edition_year: year, round: "poule", promo_a: teams[i], promo_b: teams[j], best_of: 1 });
+  if (rows.length) check(await db.from("series").insert(rows));
+  return rows.length;
+}
+
+/**
+ * Phase finale automatique, appelée après chaque match de poule ou de demie enregistré :
+ * - poule complète (tous les matchs joués, 4 équipes au moins) et pas encore de demies : 1er–4e et 2e–3e ;
+ * - deux demies gagnées et pas encore de finale : finale en match sec.
+ * Renvoie une phrase pour le message de confirmation, ou null si rien n'a été créé.
+ */
+async function advanceEdition(db: Db, year: number): Promise<string | null> {
+  type Row = { id: number; round: string; promo_a: number; promo_b: number; winner: number | null };
+  const series = check<Row[]>(
+    await db.from("series").select("id, round, promo_a, promo_b, winner").eq("edition_year", year).order("id"),
+  );
+  const semis = series.filter((s) => s.round === "demi");
+
+  if (semis.length === 0) {
+    const teams = await editionTeams(db, year);
+    const poule = series.filter((s) => s.round === "poule");
+    const n = teams.length;
+    if (n < 4 || poule.length < (n * (n - 1)) / 2 || poule.some((s) => s.winner === null)) return null;
+    // select("*") : la colonne forfeit_promo peut manquer si la migration n'est pas passée.
+    const games = check<{ series_id: number; game_no: number; score_a: number; score_b: number; forfeit_promo?: number | null }[]>(
+      await db.from("games").select("*").in("series_id", poule.map((s) => s.id)),
+    );
+    const first = new Map(games.filter((g) => g.game_no === 1).map((g) => [g.series_id, g]));
+    const ranked = rankPoule(
+      teams,
+      poule.map((s) => {
+        const g = first.get(s.id);
+        return {
+          a: s.promo_a,
+          b: s.promo_b,
+          winner: s.winner,
+          scoreA: g?.score_a ?? null,
+          scoreB: g?.score_b ?? null,
+          forfeit: g?.forfeit_promo ?? null,
+        };
+      }),
+    );
+    const [s1, s2, s3, s4] = ranked.slice(0, 4).map((r) => r.team);
+    check(
+      await db.from("series").insert([
+        { edition_year: year, round: "demi", promo_a: s1, promo_b: s4, best_of: 3 },
+        { edition_year: year, round: "demi", promo_a: s2, promo_b: s3, best_of: 3 },
+      ]),
+    );
+    return `Poule terminée : demi-finales créées (IT${s1} – IT${s4}, IT${s2} – IT${s3}).`;
+  }
+
+  const winners = semis.map((s) => s.winner).filter((w): w is number => w !== null);
+  if (semis.length === 2 && winners.length === 2 && !series.some((s) => s.round === "finale")) {
+    check(await db.from("series").insert({ edition_year: year, round: "finale", promo_a: winners[0], promo_b: winners[1], best_of: 1 }));
+    return `Demies terminées : finale créée (IT${winners[0]} – IT${winners[1]}).`;
+  }
+  return null;
+}
+
 /** Crée les matchs de poule manquants : chaque équipe inscrite contre chacune des autres. */
 export async function generatePoule(_: FormState, fd: FormData) {
   return run(async () => {
     const db = await adminDb();
     const year = int(fd, "edition_year")!;
-    const teams = check<{ promo: number }[]>(await db.from("edition_teams").select("promo").eq("edition_year", year))
-      .map((t) => t.promo)
-      .sort((a, b) => a - b);
-    if (teams.length < 2) throw new Error("Inscris au moins deux équipes.");
-    const existing = check<{ promo_a: number; promo_b: number }[]>(
-      await db.from("series").select("promo_a, promo_b").eq("edition_year", year).eq("round", "poule"),
-    );
-    const key = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
-    const done = new Set(existing.map((s) => key(s.promo_a, s.promo_b)));
-    const rows = [];
-    for (let i = 0; i < teams.length; i++)
-      for (let j = i + 1; j < teams.length; j++)
-        if (!done.has(key(teams[i], teams[j])))
-          rows.push({ edition_year: year, round: "poule", promo_a: teams[i], promo_b: teams[j], best_of: 1 });
-    if (rows.length === 0) return "Tous les matchs de poule existent déjà.";
-    check(await db.from("series").insert(rows));
-    return `${rows.length} match${rows.length > 1 ? "s" : ""} de poule créé${rows.length > 1 ? "s" : ""}.`;
+    if ((await editionTeams(db, year)).length < 2) throw new Error("Inscris au moins deux équipes.");
+    const created = await insertPoule(db, year);
+    if (created === 0) return "Tous les matchs de poule existent déjà.";
+    return `${created} match${created > 1 ? "s" : ""} de poule créé${created > 1 ? "s" : ""}.`;
   });
 }
 

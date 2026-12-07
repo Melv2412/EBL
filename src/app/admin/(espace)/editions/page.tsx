@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getLeagueData } from "@/lib/data";
-import { buildLeague, currentSeasonYear, promoName, type EditionView } from "@/lib/league";
+import { buildLeague, currentSeasonYear, levelOf, promoCode, promoName, type EditionView } from "@/lib/league";
 import { PromoBadge } from "@/components/promo-badge";
 import { saveEdition } from "../../actions";
 import { ActionForm, inputCls, labelCls } from "../../form";
@@ -26,6 +26,13 @@ const STEP_LABEL = ["poule", "demi-finales", "finale", "distinctions"];
 export default async function AdminEditions() {
   const league = buildLeague(await getLeagueData());
   const nextYear = Math.max(currentSeasonYear(), ...league.editions.map((e) => e.start_year + 1));
+  const inStudies = league.promos
+    .filter((p) => {
+      const l = levelOf(p, nextYear);
+      return l !== null && l !== "Anciens";
+    })
+    .sort((a, b) => a.number - b.number);
+  const n = inStudies.length;
 
   return (
     <div className="space-y-6">
@@ -100,6 +107,32 @@ export default async function AdminEditions() {
               </select>
             </label>
           </div>
+          <fieldset className="space-y-2 text-sm">
+            <legend className="sr-only">Préparer la saison</legend>
+            <label className="flex items-start gap-2">
+              <input type="checkbox" name="register_teams" defaultChecked className="mt-1" />
+              <span>
+                Inscrire les promos en cours d&apos;études cette saison
+                {n > 0 && (
+                  <span className="text-ink-soft">
+                    {" "}
+                    ({n} pour {nextYear}-{String(nextYear + 1).slice(2)} : {promoCode(inStudies[0])} à {promoCode(inStudies[n - 1])})
+                  </span>
+                )}
+              </span>
+            </label>
+            <label className="flex items-start gap-2">
+              <input type="checkbox" name="create_poule" defaultChecked className="mt-1" />
+              <span>
+                Créer les matchs de poule (chaque promo contre chaque autre
+                {n > 1 ? `, ${(n * (n - 1)) / 2} matchs` : ""})
+              </span>
+            </label>
+            <p className="text-xs text-ink-soft">
+              Les cases se basent sur l&apos;année de début saisie. Les demies puis la finale se créent toutes seules quand la
+              poule puis les demies sont terminées.
+            </p>
+          </fieldset>
         </ActionForm>
       </section>
     </div>

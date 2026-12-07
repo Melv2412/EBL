@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { currentAdmin } from "@/lib/supabase-server";
 import { getLeagueData } from "@/lib/data";
 import { ALLEBL_FIRST_YEAR } from "@/lib/allebl";
+import { getHallOfFame, hallCandidates } from "@/lib/hall-of-fame";
 import { buildLeague, currentSeasonYear, levelOf, promoCode, type League } from "@/lib/league";
 import type { LeagueData } from "@/lib/types";
 import { AdminSidebar } from "../admin-sidebar";
@@ -81,12 +82,22 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const data = await getLeagueData();
   const league = buildLeague(data);
   const current = league.edition(currentSeasonYear()) ?? league.editions.find((e) => e.status === "en_cours") ?? null;
+  const hall = await getHallOfFame();
+  const badges: Record<string, number> = {
+    "/admin/hall-of-fame": hall.ready ? hallCandidates(league, hall.entries).length : 0,
+  };
+  if (current) {
+    // Matchs déjà programmés mais pas encore joués (poule, demies, finale).
+    const series = [...current.poule, ...current.semis, ...(current.final ? [current.final] : [])];
+    badges[`/admin/editions/${current.start_year}`] = series.filter((s) => s.winner === null).length;
+  }
 
   return (
     <div className="md:flex" data-admin-space>
       <AdminSidebar
         username={admin.user_metadata.username ?? admin.email ?? "admin"}
         season={current ? { year: current.start_year, label: current.label } : null}
+        badges={badges}
       />
       <div className="mx-auto w-full min-w-0 max-w-4xl px-4 py-6">{children}</div>
       <CommandPalette items={searchIndex(league, data, current?.start_year ?? null)} />

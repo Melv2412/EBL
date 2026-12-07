@@ -7,6 +7,7 @@ import { HOME_SLIDES, orderedHomeSlides, type HomeSlide } from "@/lib/home-slide
 import { saveHomeSettings } from "./actions";
 import { ActionForm, inputCls, labelCls } from "./form";
 import { ImageInput } from "./image-input";
+import { AdminIcon } from "./admin-icons";
 
 export function HomeSettingsForm({
   settings,
@@ -25,6 +26,7 @@ export function HomeSettingsForm({
   const removed = available.filter((slide) => !slides.some((selected) => selected.id === slide.id));
 
   const move = (from: number, to: number) => {
+    if (to < 0 || to >= slides.length || from === to) return;
     setSlides((current) => {
       const next = [...current];
       const [slide] = next.splice(from, 1);
@@ -32,6 +34,9 @@ export function HomeSettingsForm({
       return next;
     });
   };
+  // Glisser-déposer : seule la poignée rend la carte déplaçable (les curseurs de cadrage restent utilisables).
+  const [grabbed, setGrabbed] = useState<string | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
 
   return (
     <ActionForm action={saveHomeSettings} submit="Enregistrer l'accueil">
@@ -59,21 +64,73 @@ export function HomeSettingsForm({
           </p>
         )}
         {slides.length === 0 && <p className="mt-3 text-sm text-ink-soft">Aucune photo : seul le terrain sera affiché.</p>}
+        {slides.length > 1 && (
+          <p className="mt-3 text-sm text-ink-soft">
+            Glisse une photo par sa poignée pour changer l&apos;ordre, ou utilise les flèches. L&apos;ordre est enregistré avec
+            le bouton en bas.
+          </p>
+        )}
         <ol className="mt-4 grid gap-5 sm:grid-cols-2">
           {slides.map((slide, index) => (
-            <li key={slide.id} className="min-w-0 space-y-2">
+            <li
+              key={slide.id}
+              draggable={grabbed === slide.id}
+              onDragStart={(event) => {
+                event.dataTransfer.effectAllowed = "move";
+                event.dataTransfer.setData("text/plain", slide.id);
+                setDragging(slide.id);
+              }}
+              onDragOver={(event) => {
+                if (!dragging) return;
+                event.preventDefault();
+                const from = slides.findIndex((entry) => entry.id === dragging);
+                if (from !== index) move(from, index);
+              }}
+              onDrop={(event) => event.preventDefault()}
+              onDragEnd={() => {
+                setDragging(null);
+                setGrabbed(null);
+              }}
+              className={`min-w-0 space-y-2 rounded-xl border p-3 transition ${
+                dragging === slide.id ? "border-teal bg-teal-soft/40 opacity-60" : "border-line"
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  onPointerDown={() => setGrabbed(slide.id)}
+                  onPointerUp={() => setGrabbed(null)}
+                  title="Glisser pour changer l'ordre"
+                  className="grid size-11 cursor-grab touch-none place-items-center rounded-lg text-ink-soft hover:bg-surface-2 active:cursor-grabbing"
+                >
+                  <AdminIcon name="grip" size={20} />
+                  <span className="sr-only">Poignée de la photo {index + 1}</span>
+                </span>
+                <span className="flex-1 text-sm font-semibold">Photo {index + 1}</span>
+                <button
+                  type="button"
+                  onClick={() => move(index, index - 1)}
+                  disabled={index === 0}
+                  aria-label={`Avancer la photo ${index + 1}`}
+                  className="grid size-11 place-items-center rounded-lg border border-line text-lg hover:border-teal disabled:opacity-30"
+                >
+                  ←
+                </button>
+                <button
+                  type="button"
+                  onClick={() => move(index, index + 1)}
+                  disabled={index === slides.length - 1}
+                  aria-label={`Reculer la photo ${index + 1}`}
+                  className="grid size-11 place-items-center rounded-lg border border-line text-lg hover:border-teal disabled:opacity-30"
+                >
+                  →
+                </button>
+              </div>
               <SlideFraming
                 slide={slide}
                 number={index + 1}
                 disabled={!imagesReady}
                 onChange={(position) => setSlides((current) => current.map((entry) => entry.id === slide.id ? { ...entry, position } : entry))}
               />
-              <label className={labelCls}>
-                <span>Ordre d&apos;affichage</span>
-                <select value={index} onChange={(event) => move(index, Number(event.target.value))} className={inputCls} aria-label={`Position de la photo ${slide.id}`}>
-                  {slides.map((option, position) => <option key={option.id} value={position}>{position + 1}</option>)}
-                </select>
-              </label>
               {imagesReady && (
                 <button
                   type="button"

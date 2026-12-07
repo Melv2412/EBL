@@ -127,7 +127,7 @@ export default async function AdminEdition({ params }: Props) {
               <ActionForm action={createFinal} submit="Créer la finale">
                 <input type="hidden" name="edition_year" value={year} />
                 <p className="text-sm text-ink-soft">
-                  Finale en match sec :{" "}
+                  Normalement créée toute seule après la seconde demie. Finale en match sec :{" "}
                   <strong className="text-ink">{e.semis.map((s) => promoName(league.promo(s.winner!)!)).join(" vs ")}</strong>
                 </p>
               </ActionForm>
@@ -169,7 +169,9 @@ export default async function AdminEdition({ params }: Props) {
                   <input key={r.promo.number} type="hidden" name={`seed_${i + 1}`} value={r.promo.number} />
                 ))}
                 <p className="text-sm text-ink-soft">
-                  {pouleDone ? "" : "⚠️ Tous les matchs de poule ne sont pas encore joués. "}
+                  {pouleDone
+                    ? "La poule est terminée. "
+                    : "Affiches provisoires : elles se créent toutes seules quand le dernier match de poule est enregistré. "}
                   Selon le classement actuel :{" "}
                   <strong className="text-ink">
                     {promoName(standings[0].promo)} vs {promoName(standings[3].promo)}
