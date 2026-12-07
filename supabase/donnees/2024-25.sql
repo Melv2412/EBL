@@ -25,3 +25,10 @@ where not exists (
 update awards set type = 'mvp_finale'
 where edition_year = 2024 and type = 'mvp'
   and player_id in (select id from players where full_name ilike '%boni%' and promo = 12);
+
+-- 3. MVP du tournoi 2024-25 : N'gassa Gilles (IT12).
+-- Recherche approchée sur « gilles » : l'apostrophe du nom peut être droite ou courbe en base.
+insert into awards (edition_year, type, player_id)
+select 2024, 'mvp', id from players
+where full_name ilike '%gilles%' and promo = 12
+  and not exists (select 1 from awards where edition_year = 2024 and type = 'mvp');
