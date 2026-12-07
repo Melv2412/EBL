@@ -211,7 +211,7 @@ export async function deleteEdition(fd: FormData) {
   const db = await adminDb();
   check(await db.from("editions").delete().eq("start_year", int(fd, "start_year")));
   publish();
-  redirect("/admin");
+  redirect("/admin/editions");
 }
 
 // ---------- séries (poule, demi, finale) ----------
