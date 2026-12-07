@@ -1,0 +1,126 @@
+/* Terrain entier en perspective, les cinq cartes debout dessus (écrans moyens et larges). */
+
+.stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  container-type: inline-size;
+  border-radius: 16px;
+  background:
+    radial-gradient(60% 55% at 50% 25%, rgb(69 189 220 / 14%), transparent 70%),
+    radial-gradient(circle at 12% 18%, rgb(120 70 30 / 35%) 0 9%, transparent 9.5%),
+    linear-gradient(180deg, #0b1114, #05080a 85%);
+}
+
+/* Faisceaux de lumière. */
+.stage::before,
+.stage::after {
+  position: absolute;
+  z-index: -1;
+  top: -10%;
+  width: 30%;
+  height: 120%;
+  content: "";
+  background: linear-gradient(180deg, rgb(255 255 255 / 10%), transparent 70%);
+  clip-path: polygon(45% 0, 55% 0, 100% 100%, 0 100%);
+  filter: blur(6px);
+}
+.stage::before { left: 4%; transform: rotate(-12deg); }
+.stage::after { right: 4%; transform: rotate(12deg); }
+
+.scene {
+  position: relative;
+  height: clamp(340px, 58cqi, 620px);
+  perspective: 110cqi;
+  perspective-origin: 50% 0%;
+}
+
+.floor {
+  position: absolute;
+  bottom: -1.5cqi;
+  left: 50%;
+  width: 98cqi;
+  aspect-ratio: 94 / 50;
+  translate: -50% 0;
+  transform: rotateX(62deg);
+  transform-origin: 50% 100%;
+  transform-style: preserve-3d;
+  border-radius: 8px;
+  background: radial-gradient(70% 70% at 50% 40%, #e0a868, #b97a3e);
+  box-shadow: 0 0 120px rgb(69 189 220 / 16%);
+}
+.floor > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+.five { position: absolute; inset: 0; transform-style: preserve-3d; }
+
+.star {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: clamp(84px, 13cqi, 150px);
+  translate: -50% -100%;
+  transform: rotateX(-62deg);
+  transform-origin: 50% 100%;
+  transform-style: preserve-3d;
+  animation: rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--k) * 110ms + 150ms);
+}
+@keyframes rise {
+  from { opacity: 0; transform: rotateX(-62deg) translateY(60px) scale(0.6); }
+}
+
+.card {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 14px;
+  background: linear-gradient(160deg, var(--pc), #000);
+  color: #fff;
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 22%), 0 26px 40px -16px #000;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.card:hover { transform: translateY(-6px); }
+.card:focus-visible { outline: 2px solid #6fd0e8; outline-offset: 3px; }
+
+.photo { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; object-position: top; }
+.initials {
+  display: grid;
+  aspect-ratio: 3 / 4;
+  place-items: center;
+  color: rgb(255 255 255 / 55%);
+  font-family: var(--font-oswald), sans-serif;
+  font-size: clamp(1.6rem, 3.4cqi, 2.6rem);
+  font-weight: 700;
+}
+
+.side,
+.score {
+  position: absolute;
+  top: 7px;
+  border-radius: 6px;
+  padding: 1px 7px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.side { left: 7px; background: #6fd0e8; color: #062530; }
+.score { right: 7px; background: var(--gold); color: #2a1f02; font-family: var(--font-oswald), sans-serif; font-variant-numeric: tabular-nums; }
+
+.label { display: block; padding: 7px 9px 8px; background: rgb(0 0 0 / 78%); }
+.label b {
+  display: block;
+  overflow: hidden;
+  font-family: var(--font-oswald), sans-serif;
+  font-size: clamp(0.72rem, 1.5cqi, 0.95rem);
+  font-weight: 600;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.label span { display: block; overflow: hidden; color: #b5c2cb; font-size: clamp(0.62rem, 1.2cqi, 0.78rem); text-overflow: ellipsis; white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  .star { animation: none; }
+  .card { transition: none; }
+}

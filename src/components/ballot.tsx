@@ -5,10 +5,23 @@ import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { EXT_COUNT, INT_COUNT, type BallotPlayer, type Side } from "@/lib/allebl";
 import type { VoteState } from "@/app/vote/actions";
-import { BouncingBall } from "./icons";
+import { BouncingBall, LineIcon } from "./icons";
+import { SlidingPill } from "./sliding-pill";
+import styles from "./ballot.module.css";
 
 const LIMIT: Record<Side, number> = { ext: EXT_COUNT, int: INT_COUNT };
 const TITLE: Record<Side, string> = { ext: "Extérieurs", int: "Intérieurs" };
+
+const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase();
+const promoLabel = (p: BallotPlayer) => `IT${p.promo.number}${p.promo.name ? ` ${p.promo.name}` : ""}`;
 
 /**
  * Bulletin All-EBL : 3 extérieurs + 2 intérieurs. Un joueur candidat des deux côtés
@@ -30,6 +43,8 @@ export function Ballot({
 }) {
   const [state, formAction] = useActionState(action, null);
   const [picked, setPicked] = useState<Record<Side, number[]>>({ ext: [], int: [] });
+  const [side, setSide] = useState<Side>("ext");
+  const [query, setQuery] = useState("");
 
   if (state?.ok) {
     return (
@@ -40,126 +55,148 @@ export function Ballot({
     );
   }
 
-  const toggle = (side: Side, id: number) =>
+  const toggle = (s: Side, id: number) =>
     setPicked((cur) => {
-      const list = cur[side];
-      if (list.includes(id)) return { ...cur, [side]: list.filter((x) => x !== id) };
-      if (list.length >= LIMIT[side]) return cur;
-      return { ...cur, [side]: [...list, id] };
+      const list = cur[s];
+      if (list.includes(id)) return { ...cur, [s]: list.filter((x) => x !== id) };
+      if (list.length >= LIMIT[s]) return cur;
+      return { ...cur, [s]: [...list, id] };
     });
 
   const complete = picked.ext.length === EXT_COUNT && picked.int.length === INT_COUNT;
   const byId = new Map([...candidates.ext, ...candidates.int].map((p) => [p.id, p]));
-  const chosen = (["ext", "int"] as const).flatMap((side) =>
-    picked[side].flatMap((id) => {
-      const player = byId.get(id);
-      return player ? [{ side, player }] : [];
-    }),
-  );
   const both = candidates.ext.some((p) => candidates.int.some((q) => q.id === p.id));
+  const other: Side = side === "ext" ? "int" : "ext";
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  const list = candidates[side].filter((p) => {
+    const hay = fold(`${p.full_name} it${p.promo.number} ${p.promo.name ?? ""} ${p.position ?? ""}`);
+    return words.every((w) => hay.includes(w));
+  });
+  const slots = (["ext", "int"] as const).flatMap((s) =>
+    Array.from({ length: LIMIT[s] }, (_, i) => ({ side: s, player: byId.get(picked[s][i]) ?? null })),
+  );
 
   return (
-    <form action={formAction} className="space-y-8 pb-6">
+    <form action={formAction} className="pb-2">
       {Object.entries(hidden).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}
+      {(["ext", "int"] as const).flatMap((s) => picked[s].map((id) => <input key={s + id} type="hidden" name={s} value={id} />))}
+
       {both && (
-        <p className="rounded-xl bg-surface-2 p-3 text-sm text-ink-soft">
+        <p className="mb-4 rounded-xl bg-surface-2 p-3 text-sm text-ink-soft">
           Certains joueurs jouent aussi bien dehors que dedans : ils apparaissent dans les deux listes, mais tu ne
           peux les choisir qu&apos;une fois.
         </p>
       )}
-      {(["ext", "int"] as const).map((side) => {
-        const other: Side = side === "ext" ? "int" : "ext";
-        return (
-          <fieldset key={side}>
-            <legend className="mb-3 flex w-full items-baseline justify-between">
-              <span className="font-display text-2xl font-bold uppercase">{TITLE[side]}</span>
-              <span className={`text-sm font-semibold ${picked[side].length === LIMIT[side] ? "text-teal" : "text-ink-soft"}`}>
-                {picked[side].length} / {LIMIT[side]}
-              </span>
-            </legend>
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-              {candidates[side].map((p) => {
-                const on = picked[side].includes(p.id);
-                const locked = p.promo.number === lockedPromo;
-                const elsewhere = picked[other].includes(p.id);
-                const full = !on && picked[side].length >= LIMIT[side];
-                const disabled = locked || elsewhere || full;
-                return (
-                  <li key={p.id}>
-                    <button
-                      type="button"
-                      onClick={() => toggle(side, p.id)}
-                      disabled={disabled}
-                      aria-pressed={on}
-                      className={`relative flex w-full items-center gap-3 rounded-xl border-2 p-2 text-left transition ${
-                        on ? "border-teal bg-teal-soft" : "border-line bg-surface hover:border-teal"
-                      } ${disabled ? "cursor-not-allowed opacity-40" : ""}`}
-                    >
-                      {on && <input type="hidden" name={side} value={p.id} />}
-                      {p.photo_url ? (
-                        <Image
-                          src={p.photo_url}
-                          alt=""
-                          width={56}
-                          height={56}
-                          className="h-14 w-14 shrink-0 rounded-full object-cover object-top"
-                        />
-                      ) : (
-                        <span
-                          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full font-display font-bold text-white"
-                          style={{ background: p.promo.color_primary }}
-                        >
-                          IT{p.promo.number}
-                        </span>
-                      )}
-                      <span className="min-w-0">
-                        <span className="ebl-name line-clamp-2 font-semibold leading-tight">{p.full_name}</span>
-                        <span className="ebl-name line-clamp-2 text-xs text-ink-soft">
-                          {p.promo.name ?? `IT${p.promo.number}`} · IT{p.promo.number}
-                        </span>
-                        {locked && <span className="block text-xs text-ink-soft">Ta promo</span>}
-                        {elsewhere && !locked && <span className="block text-xs text-ink-soft">Déjà choisi</span>}
-                      </span>
-                      {on && (
-                        <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-teal text-xs font-bold text-white">
-                          ✓
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </fieldset>
-        );
-      })}
 
-      <div className="sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface/95 p-3 shadow-lg backdrop-blur sm:flex-row sm:justify-between">
-        <div className="w-full min-w-0 text-center sm:text-left">
-          <p className="text-sm text-ink-soft">
-            {season && <span className="font-semibold text-ink">Saison {season} · </span>}
-            {complete ? "Ton équipe est complète." : `Choisis ${EXT_COUNT} extérieurs et ${INT_COUNT} intérieurs.`}
-          </p>
-          {chosen.length > 0 && (
-            <ul className="mt-1 flex flex-wrap justify-center gap-1 sm:justify-start" aria-label="Ton 5">
-              {chosen.map(({ side, player }) => (
-                <li key={side + player.id} className="rounded-full bg-teal-soft px-2 py-0.5 text-xs font-semibold">
-                  {player.full_name}
-                  <span className="ml-1 font-normal text-ink-soft">{side === "ext" ? "Ext" : "Int"}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+      <div className={styles.tools}>
+        <div className={styles.sides} role="group" aria-label="Côté du terrain">
+          <SlidingPill deps={side} className="rounded-full bg-surface shadow" />
+          {(["ext", "int"] as const).map((s) => (
+            <button
+              key={s}
+              type="button"
+              data-tab
+              data-active={side === s}
+              aria-pressed={side === s}
+              className={styles.side}
+              onClick={() => setSide(s)}
+            >
+              {TITLE[s]}
+              <span className={styles.count}>
+                {picked[s].length}/{LIMIT[s]}
+              </span>
+            </button>
+          ))}
         </div>
-        <Submit disabled={!complete} />
+        <label className={styles.search}>
+          <span className="sr-only">Chercher un joueur</span>
+          <LineIcon name="search" size={18} />
+          <input type="search" placeholder="Nom, promo…" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </label>
       </div>
-      {state?.error && (
-        <p role="alert" className="text-center font-medium text-red-500">
-          {state.error}
-        </p>
-      )}
+
+      <ul className={styles.grid} aria-label={TITLE[side]}>
+        {list.length === 0 && <li className={styles.empty}>Personne ne correspond.</li>}
+        {list.map((p) => {
+          const on = picked[side].includes(p.id);
+          const locked = p.promo.number === lockedPromo;
+          const elsewhere = picked[other].includes(p.id);
+          const full = !on && picked[side].length >= LIMIT[side];
+          const disabled = locked || elsewhere || full;
+          return (
+            <li key={p.id}>
+              <button
+                type="button"
+                onClick={() => toggle(side, p.id)}
+                disabled={disabled}
+                aria-pressed={on}
+                className={styles.card}
+                style={{ "--pc": p.promo.color_primary } as React.CSSProperties}
+              >
+                <span className={styles.flip}>
+                  <span className={styles.front}>
+                    {p.photo_url ? (
+                      <Image src={p.photo_url} alt="" width={240} height={240} sizes="(max-width: 640px) 50vw, 200px" />
+                    ) : (
+                      <span className={styles.initials}>{initials(p.full_name)}</span>
+                    )}
+                  </span>
+                  <span className={styles.back} aria-hidden>
+                    <LineIcon name="check" size={38} />
+                    Choisi
+                  </span>
+                </span>
+                <span className={styles.name}>
+                  <b className="ebl-name line-clamp-2">{p.full_name}</b>
+                  <small>
+                    {promoLabel(p)}
+                    {p.position && ` · ${p.position}`}
+                  </small>
+                  {locked && <span className={styles.note}>Ta promo</span>}
+                  {elsewhere && !locked && <span className={styles.note}>Déjà choisi</span>}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className={styles.tray}>
+        <div className={styles.trayIn}>
+          <ol className={styles.slots} aria-label="Ton 5">
+            {slots.map(({ side: s, player }, i) => (
+              <li key={player ? `${s}-${player.id}` : `${s}-empty-${i}`} className={styles.slot} data-full={player ? "true" : undefined}>
+                {player &&
+                  (player.photo_url ? (
+                    <Image src={player.photo_url} alt="" width={58} height={58} />
+                  ) : (
+                    <span className={styles.initials} style={{ "--pc": player.promo.color_primary } as React.CSSProperties}>
+                      {initials(player.full_name)}
+                    </span>
+                  ))}
+                <span className={styles.slotLabel}>
+                  {player ? player.full_name.split(/\s+/)[0] : s === "ext" ? "EXT" : "INT"}
+                  {player && <span className="sr-only"> ({TITLE[s].slice(0, -1).toLowerCase()})</span>}
+                </span>
+              </li>
+            ))}
+          </ol>
+          <div className={styles.act}>
+            <p className={styles.msg} aria-live="polite">
+              {season && <b>Saison {season} · </b>}
+              {complete ? "Ton équipe est complète." : `Choisis ${EXT_COUNT} extérieurs et ${INT_COUNT} intérieurs.`}
+            </p>
+            <Submit disabled={!complete} />
+          </div>
+        </div>
+        {state?.error && (
+          <p role="alert" className="mt-2 text-center font-medium text-red-300">
+            {state.error}
+          </p>
+        )}
+      </div>
     </form>
   );
 }
@@ -167,11 +204,7 @@ export function Ballot({
 function Submit({ disabled }: { disabled: boolean }) {
   const { pending } = useFormStatus();
   return (
-    <button
-      type="submit"
-      disabled={disabled || pending}
-      className="w-full rounded-full bg-teal px-6 py-3 font-semibold text-white hover:bg-teal-strong disabled:opacity-40 sm:w-auto"
-    >
+    <button type="submit" disabled={disabled || pending} className={styles.submit}>
       {pending ? <BouncingBall size={12} className="-my-3 align-middle" /> : "Valider mon vote"}
     </button>
   );

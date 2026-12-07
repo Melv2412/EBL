@@ -43,7 +43,6 @@ export function formatDay(date: string | null) {
   return date ? dayFmt.format(new Date(`${date}T00:00:00Z`)) : null;
 }
 
-const ROUND_LABEL = { poule: "Poule", demi: "Demi-finale", finale: "Finale", troisieme: "3e place" } as const;
 
 /** Classement de la poule, avec la ligne des qualifiés. */
 export function StandingsTable({ edition, league, compact }: { edition: EditionView; league: League; compact?: boolean }) {
@@ -164,48 +163,109 @@ export function UpcomingList({ edition, league }: { edition: EditionView; league
   );
 }
 
-/** Liste des matchs joués, du plus récent au plus ancien. */
-export function ResultsList({ edition, league, limit }: { edition: EditionView; league: League; limit?: number }) {
-  const all = league.results(edition);
-  const list = limit ? all.slice(0, limit) : all;
-  if (list.length === 0) return <p className="text-sm text-ink-soft">Aucun match joué pour l&apos;instant.</p>;
+/** Classement de la poule (page édition) : colonnes détaillées, liseré turquoise sur les qualifiés. */
+export function PouleTable({ edition, league }: { edition: EditionView; league: League }) {
+  const rows = league.standings(edition);
+  if (rows.length === 0) return null;
+  const num = "px-2 py-3 text-center tabular-nums";
   return (
-    <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
+    <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
+      <table className="w-full min-w-[34rem] text-sm">
+        <thead>
+          <tr className="border-b border-line text-left text-xs uppercase tracking-wider text-ink-soft">
+            <th className="w-12 py-3 pl-4 font-semibold">#</th>
+            <th className="py-3 font-semibold">Promo</th>
+            <th className={`${num} font-semibold`} title="Matchs joués">J</th>
+            <th className={`${num} font-semibold`} title="Victoires">V</th>
+            <th className={`${num} font-semibold`} title="Défaites">D</th>
+            <th className={`${num} font-semibold`} title="Points marqués">Pour</th>
+            <th className={`${num} font-semibold`} title="Points encaissés">Contre</th>
+            <th className="py-3 pl-2 pr-4 text-right font-semibold" title="Différence de points">+/-</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const top = r.rank <= QUALIFIED;
+            return (
+              <tr key={r.promo.number} className="border-b border-line last:border-0">
+                <td
+                  className={`py-3 pl-4 font-display text-base font-bold ${top ? "text-teal" : "text-ink-soft"}`}
+                  style={top ? { boxShadow: "inset 3px 0 0 var(--teal)" } : undefined}
+                >
+                  {r.rank}
+                </td>
+                <td className="py-3">
+                  <Link href={`/promos/${promoSlug(r.promo)}`} className="flex items-center gap-2.5 hover:text-teal">
+                    <PromoBadge promo={r.promo} size={30} className="rounded-md" />
+                    <span className="font-semibold">{promoName(r.promo)}</span>
+                    <span className="text-xs text-ink-soft">{promoCode(r.promo)}</span>
+                  </Link>
+                </td>
+                <td className={num}>{r.played}</td>
+                <td className={`${num} font-semibold`}>{r.wins}</td>
+                <td className={num}>{r.losses}</td>
+                <td className={`${num} text-ink-soft`}>{r.pointsFor}</td>
+                <td className={`${num} text-ink-soft`}>{r.pointsAgainst}</td>
+                <td className="py-3 pl-2 pr-4 text-right font-display text-base font-bold tabular-nums">
+                  {r.diff > 0 ? `+${r.diff}` : r.diff}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {rows.length > QUALIFIED && (
+        <p className="border-t border-line px-4 py-2 text-xs text-ink-soft">
+          Classement au pourcentage de victoires, puis à la différence de points, puis aux points marqués. Une promo
+          sans match est classée après celles qui ont joué. Un forfait est perdu 20-0. Les {QUALIFIED} premiers vont en
+          demi-finales (1er contre 4e, 2e contre 3e).
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Résultats de la poule en cartes : « Journée N » (rang de la date), les deux promos, le score. */
+export function ResultCards({ edition, league }: { edition: EditionView; league: League }) {
+  const list = league.results(edition).filter((s) => s.round === "poule");
+  if (list.length === 0) return <p className="text-sm text-ink-soft">Aucun match joué pour l&apos;instant.</p>;
+  const days = [...new Set(edition.poule.map((s) => s.match_date).filter((d): d is string => !!d))].sort();
+  return (
+    <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {list.map((s) => {
-        const a = league.promo(s.promo_a)!;
-        const b = league.promo(s.promo_b)!;
-        const score = seriesScore(s);
-        return (
-          <li key={s.id} className="px-4 py-3 text-sm">
-            <div className="flex items-center gap-3">
-            <span className="w-20 shrink-0 text-xs text-ink-soft">
-              {formatDay(s.match_date) ?? ROUND_LABEL[s.round]}
-              {s.match_date && s.round !== "poule" && <span className="block">{ROUND_LABEL[s.round]}</span>}
-            </span>
-            <span className={`flex min-w-0 flex-1 items-center justify-end gap-2 text-right ${s.winner === a.number ? "font-semibold" : "text-ink-soft"}`}>
-              <span className="ebl-name line-clamp-2">{promoName(a)}</span>
-              <PromoBadge promo={a} size={26} className="rounded-md" />
-            </span>
-            <span className="w-16 shrink-0 text-center font-display text-base font-bold tabular-nums">{score ?? "–"}</span>
-            <span className={`flex min-w-0 flex-1 items-center gap-2 ${s.winner === b.number ? "font-semibold" : "text-ink-soft"}`}>
-              <PromoBadge promo={b} size={26} className="rounded-md" />
-              <span className="ebl-name line-clamp-2">{promoName(b)}</span>
-            </span>
+        const day = s.match_date ? days.indexOf(s.match_date) + 1 : 0;
+        const games = s.games;
+        const side = (n: number, pts: number | null) => {
+          const p = league.promo(n)!;
+          const won = s.winner === n;
+          return (
+            <div className={`flex items-center gap-3 ${won ? "text-ink" : "text-ink-soft"}`}>
+              <PromoBadge promo={p} size={32} className="rounded-md" />
+              <span className={`ebl-name min-w-0 flex-1 truncate ${won ? "font-semibold" : ""}`}>{promoName(p)}</span>
+              <span className={`font-display text-2xl font-bold tabular-nums ${won ? "" : "opacity-70"}`}>{pts ?? "–"}</span>
             </div>
-            {s.games.map((g) => {
-              const prefix = s.best_of > 1 ? `Manche ${g.game_no} ·` : undefined;
+          );
+        };
+        const single = games.length === 1 ? games[0] : null;
+        return (
+          <li key={s.id} className="rounded-2xl border border-line bg-surface p-4">
+            <p className="mb-3 flex justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-ink-soft">
+              <span className="text-teal">{day ? `Journée ${day}` : "Poule"}</span>
+              <span className="capitalize">{formatDay(s.match_date)}</span>
+            </p>
+            <div className="space-y-2">
+              {side(s.promo_a, single ? single.score_a : null)}
+              {side(s.promo_b, single ? single.score_b : null)}
+            </div>
+            {!single && seriesScore(s) && <p className="mt-2 text-center font-display text-lg font-bold tabular-nums">{seriesScore(s)}</p>}
+            {games.map((g) => {
               const forfeit = g.forfeit_promo ? league.promo(g.forfeit_promo) : null;
-              return (
-                <div key={g.id}>
-                  {forfeit ? (
-                    <p className="mt-1.5 text-center text-xs text-ink-soft">
-                      {prefix && <span className="mr-1">{prefix}</span>}
-                      Forfait de {promoName(forfeit)} (20-0)
-                    </p>
-                  ) : (
-                    <MvpLine game={g} league={league} prefix={prefix} className="mt-1.5 text-center" />
-                  )}
-                </div>
+              return forfeit ? (
+                <p key={g.id} className="mt-3 border-t border-line pt-2 text-xs text-ink-soft">
+                  Forfait de {promoName(forfeit)} (20-0)
+                </p>
+              ) : (
+                <MvpLine key={g.id} game={g} league={league} className="mt-3 border-t border-line pt-2" />
               );
             })}
           </li>
